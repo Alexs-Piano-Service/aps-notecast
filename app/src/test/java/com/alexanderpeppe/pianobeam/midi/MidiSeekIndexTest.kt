@@ -91,6 +91,80 @@ class MidiSeekIndexTest {
     }
 
     @Test
+    fun seekingAcrossEachSystemResetRestoresDefaultsAndDropsPreResetNotesAndParameters() {
+        val resets = listOf(
+            bytes(0xF0, 0x7E, 0x7F, 0x09, 0x01, 0xF7),
+            bytes(0xF0, 0x7E, 0x7F, 0x09, 0x03, 0xF7),
+            bytes(0xF0, 0x41, 0x10, 0x42, 0x12, 0x40, 0x00, 0x7F, 0x00, 0x41, 0xF7),
+            bytes(0xF0, 0x43, 0x10, 0x4C, 0x00, 0x00, 0x7E, 0x00, 0xF7)
+        )
+        for (reset in resets) {
+            val events = listOf(
+                event(0, 0xB3, 0, 5), event(0, 0xB3, 32, 6), event(0, 0xC3, 40),
+                event(0, 0xB3, 0, 7), event(0, 0xB3, 32, 8), event(0, 0xB3, 7, 88),
+                event(0, 0xB3, 64, 127), event(0, 0xB3, 66, 127), event(0, 0xB3, 67, 127),
+                event(0, 0xB3, 69, 127), event(0, 0xE3, 0, 96), event(0, 0xD3, 42),
+                event(0, 0x93, 60, 100), event(0, 0xB3, 101, 0), event(0, 0xB3, 100, 0),
+                event(0, 0xB3, 6, 12), event(0, 0xB3, 99, 1), event(0, 0xB3, 98, 2),
+                event(0, 0xB3, 6, 10), MidiFileParser.ScheduledMidiEvent(10, reset),
+                event(20, 0x93, 62, 100), event(30, 0xC3, 73)
+            )
+            for (interval in listOf(1, 2, 7, 1024)) {
+                val index = MidiSeekIndex(events, checkpointInterval = interval)
+                val before = index.positionAt(10).state.channels.getValue(4)
+                assertEquals(40, before.program)
+                assertEquals(127, before.controllers[64])
+                assertEquals(12288, before.pitchBend)
+                assertEquals(1, before.notes[60])
+
+                val after = index.positionAt(11).state
+                val channel = after.channels.getValue(4)
+                assertEquals(0, channel.program)
+                assertEquals(MidiSystemReset.fromMessage(reset)!!.defaultBankMsb(4), channel.bankMsb)
+                assertEquals(channel.bankMsb, channel.pendingBankMsb)
+                assertEquals(0, channel.bankLsb)
+                assertEquals(0, channel.pendingBankLsb)
+                assertEquals(100, channel.controllers[7])
+                assertEquals(8192, channel.pitchBend)
+                assertEquals(0, channel.pressure)
+                assertEquals(0, channel.notes.sum())
+                assertEquals(MidiPlaybackState.Channel().parameterMessages(4).unsigned(), channel.parameterMessages(4).unsigned())
+                val pedals = MidiPedalFanInState()
+                MidiPedalFanInState.SupportedControllers.forEach { controller ->
+                    assertEquals(0, channel.controllers[controller])
+                    pedals.prime(4, controller, channel.controllers[controller])
+                }
+                assertTrue(pedals.forcedCurrentStateMessages(mapOf(4 to listOf(8)), MidiPedalFanInState.ValueMode.Continuous).all { it.value == 0 })
+                val messages = after.controllerMessages(index.sourceChannels, index.controllersByChannel).unsigned()
+                assertTrue(listOf(0xB3, 7, 100) in messages)
+                assertTrue(listOf(0xE3, 0, 64) in messages)
+                assertEquals(1, index.positionAt(21).state.channels.getValue(4).notes[62])
+                assertEquals(73, index.positionAt(31).state.channels.getValue(4).program)
+                channel.program = 99
+                assertEquals(0, index.positionAt(11).state.channels.getValue(4).program)
+                assertEquals(40, index.positionAt(10).state.channels.getValue(4).program)
+            }
+        }
+    }
+
+    @Test
+    fun resetDefaultsCoverFuturePartsWithoutInventingSourceChannels() {
+        for ((reset, melodicBank, drumBank) in listOf(
+            Triple(bytes(0xF0, 0x7E, 0x7F, 0x09, 0x03, 0xF7), 121, 120),
+            Triple(bytes(0xF0, 0x43, 0x10, 0x4C, 0, 0, 0x7E, 0, 0xF7), 0, 127)
+        )) {
+            val resetEvent = MidiFileParser.ScheduledMidiEvent(10, reset)
+            val index = MidiSeekIndex(listOf(event(0, 0xC3, 40), resetEvent, event(20, 0x99, 36, 100)), checkpointInterval = 1)
+            assertEquals(setOf(4, 10), index.sourceChannels)
+            val state = index.positionAt(11).state
+            assertEquals(melodicBank, state.channels.getValue(4).bankMsb)
+            assertEquals(drumBank, state.channels.getValue(10).bankMsb)
+            assertEquals(listOf(listOf(0xB9, 0, drumBank), listOf(0xB9, 32, 0), listOf(0xC9, 0)), state.channels.getValue(10).programMessages(10).unsigned())
+            assertTrue(MidiSeekIndex(listOf(resetEvent)).sourceChannels.isEmpty())
+        }
+    }
+
+    @Test
     fun continuousAndBinaryPedalsRestoreAfterSeekAndExternalRelease() {
         val events = MidiPedalFanInState.SupportedControllers.flatMap { controller ->
             listOf(event(1, 0xB3, controller, 42), event(10, 0xB3, controller, 100))

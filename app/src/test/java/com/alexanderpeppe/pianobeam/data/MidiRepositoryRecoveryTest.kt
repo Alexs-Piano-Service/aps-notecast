@@ -175,6 +175,23 @@ class MidiRepositoryRecoveryTest {
         assertEquals(1, midiDirectory.listFiles()!!.size)
     }
 
+    @Test
+    fun recordedLibraryTitlesPreserveUnicodeIndependentlyOfEmbeddedMetadata() {
+        val repository = MidiRepository(context)
+        val titles = listOf("Evening", "Café", "Журавли", "春の歌", "Evening 🎹")
+        val saved = titles.map { title ->
+            // A legacy or compatibility export can carry a different title from the library.
+            val item = repository.saveRecordedMidi(title, midiBytes).value
+            assertEquals(title, item.title)
+            assertEquals("$title.mid", item.originalName)
+            assertArrayEquals(midiBytes, File(midiDirectory, item.storedFileName).readBytes())
+            item
+        }
+
+        val reloaded = MidiRepository(context).load().files.associateBy { it.id }
+        saved.forEach { item -> assertEquals(item.title, reloaded.getValue(item.id).title) }
+    }
+
     private fun seedLibrary(): LibrarySnapshot {
         val repository = MidiRepository(context)
         val song = repository.importMidiBytes(midiBytes, "Test song.mid").value

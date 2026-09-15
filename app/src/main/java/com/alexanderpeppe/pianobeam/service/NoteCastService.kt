@@ -88,6 +88,7 @@ import com.alexanderpeppe.pianobeam.midi.MidiPlaybackClock
 import com.alexanderpeppe.pianobeam.midi.MidiPlaybackState
 import com.alexanderpeppe.pianobeam.midi.MidiSeekIndex
 import com.alexanderpeppe.pianobeam.midi.MidiSourceNoteLedger
+import com.alexanderpeppe.pianobeam.midi.MidiSystemReset
 import com.alexanderpeppe.pianobeam.midi.MidiStreamParser
 import com.alexanderpeppe.pianobeam.net.ApsNetworkStatus
 import com.alexanderpeppe.pianobeam.reporting.AppEventLog
@@ -387,6 +388,7 @@ class NoteCastService : Service() {
     private val recordingLock = Any()
     private val recordingEvents = mutableListOf<MidiFileWriter.RecordedEvent>()
     private var recordingStartedNs = 0L
+    private var recordingStoppedNs = 0L
     private var recordingId = UUID.randomUUID().toString()
     @Volatile
     private var recordingCheckpointError: String? = null
@@ -2805,11 +2807,19 @@ class NoteCastService : Service() {
         message = message
     )
 
+    /** Called under recordingLock; stopping freezes the endpoint before disconnect or save IO. */
+    private fun snapshotRecording(title: String): PendingRecording? =
+        recordingEvents.takeIf { it.isNotEmpty() }?.let { events ->
+            val endTimeUs = if (recordingStartedNs == 0L) 0L else {
+                val endNs = recordingStoppedNs.takeIf { it != 0L } ?: System.nanoTime()
+                ((endNs - recordingStartedNs) / 1_000L).coerceAtLeast(0L)
+            }
+            PendingRecording(title, events.toList(), recordingId, endTimeUs = endTimeUs)
+        }
+
     private fun checkpointRecording() = synchronized(recordingRecoveryLock) {
         val capture = synchronized(recordingLock) {
-            pendingRecording ?: recordingEvents.takeIf { it.isNotEmpty() }?.let {
-                PendingRecording(_state.value.recording.title, it.toList(), recordingId)
-            }
+            pendingRecording ?: snapshotRecording(_state.value.recording.title)
         }
         if (capture != null) recordingRecoveryStore.write(capture)
     }
@@ -2907,6 +2917,7 @@ class NoteCastService : Service() {
             recordingId = UUID.randomUUID().toString()
             recordingCheckpointError = null
             recordingStartedNs = if (appSettings.autoTrimRecordingSilence) 0L else System.nanoTime()
+            recordingStoppedNs = 0L
             recordingReceiver = receiver
             recordingParser = parser
             _state.update {
@@ -2938,7 +2949,7 @@ class NoteCastService : Service() {
         val cleanTitle = title.trim().ifBlank { current.title.ifBlank { text(R.string.record_default_title) } }
         val pending = synchronized(recordingLock) {
             (pendingRecording?.copy(title = cleanTitle)
-                ?: recordingEvents.takeIf { it.isNotEmpty() }?.let { PendingRecording(cleanTitle, it.toList(), recordingId) })
+                ?: snapshotRecording(cleanTitle))
                 ?.also {
                     pendingRecording = it
                     recordingEvents.clear()
@@ -3058,9 +3069,7 @@ class NoteCastService : Service() {
         stopRecordingReceiver()
         synchronized(recordingLock) {
             if (_state.value.recording.isRecording) {
-                pendingRecording = recordingEvents.takeIf { it.isNotEmpty() }?.let {
-                    PendingRecording(_state.value.recording.title, it.toList(), recordingId)
-                }
+                pendingRecording = snapshotRecording(_state.value.recording.title)
                 recordingEvents.clear()
                 recordingStartedNs = 0L
                 _state.update {
@@ -3806,6 +3815,8 @@ class NoteCastService : Service() {
 
     private fun scheduleAheadNsForEvent(data: ByteArray): Long {
         if (data.isEmpty()) return SCHEDULE_AHEAD_NS
+        // A reset changes source/routing state too; process it at its playback time.
+        if (MidiSystemReset.fromMessage(data) != null) return 0L
         val status = data[0].toInt() and 0xFF
         return if (status in 0x80..0xEF) 0L else SCHEDULE_AHEAD_NS
     }
@@ -3831,6 +3842,11 @@ class NoteCastService : Service() {
     }
 
     private fun trackPlaybackNoteState(data: ByteArray) {
+        if (MidiSystemReset.fromMessage(data) != null) {
+            clearActivePlaybackNotes()
+            clearSustainPedalState()
+            return
+        }
         if (data.size < 3) return
         val status = data[0].toInt() and 0xFF
         if (status !in 0x80..0xEF) return
@@ -3991,6 +4007,12 @@ class NoteCastService : Service() {
         rollSustainNoteState: RollSustainNoteState,
         pedalFanInState: MidiPedalFanInState
     ): List<PlaybackMidiMessage> {
+        if (MidiSystemReset.fromMessage(data) != null) {
+            // A system reset affects every source, including sources sharing a destination.
+            pedalFanInState.clear()
+            rollSustainNoteState.clear()
+            sourceNoteLedger.reset()
+        }
         val sourceChannel = data.midiChannelNumber()
         val status = data.firstOrNull()?.toInt()?.and(0xFF) ?: -1
         val isControllerMessage = status in 0xB0..0xBF && data.size >= 3
@@ -4315,6 +4337,7 @@ class NoteCastService : Service() {
         var handledSustainPedalRestoreRequest = sustainPedalRestoreRequests.get()
         var handledRoutingRevision = routingRevision.get()
         var sentInitialProgramSetup = false
+        var restoreControllersAfterReset = false
         resetSourceChannelState(item.id)
         sourceNoteLedger.reset()
         currentPlaybackPedalOnlyChannels = sequence.pedalAnalysis.pedalOnlyChannels
@@ -4372,6 +4395,7 @@ class NoteCastService : Service() {
             primeSourceNoteLedger(position.state)
             sendCurrentProgramSetupForSong(item.id)
             sentInitialProgramSetup = cleanProgressUs > 0L
+            restoreControllersAfterReset = false
             eventIndex = position.eventIndex
             clock.seek(cleanProgressUs, System.nanoTime())
             lastProgressPostNs = 0L
@@ -4427,6 +4451,10 @@ class NoteCastService : Service() {
             trackSourceChannelState(item.id, event.data)
             if (!sentInitialProgramSetup && event.data.firstStatusIsChannelMessage()) {
                 sendCurrentProgramSetupForSong(item.id)
+                if (restoreControllersAfterReset) {
+                    sendCurrentControllerState()
+                    restoreControllersAfterReset = false
+                }
                 sentInitialProgramSetup = true
             }
             var sendInterrupted = false
@@ -4437,7 +4465,15 @@ class NoteCastService : Service() {
                     break
                 }
             }
-            if (!sendInterrupted) eventIndex++
+            if (!sendInterrupted) {
+                if (MidiSystemReset.fromMessage(event.data) != null) {
+                    // Reapply the user's routing and instrument setup after the device reset.
+                    sentInitialProgramSetup = false
+                    // Restore app volume too, preserving any reset-to-channel delay in the file.
+                    restoreControllersAfterReset = true
+                }
+                eventIndex++
+            }
         }
     }
 
@@ -5747,6 +5783,9 @@ class NoteCastService : Service() {
 
     private fun stopRecordingReceiver() {
         val receiver = synchronized(recordingLock) {
+            if (_state.value.recording.isRecording && recordingStoppedNs == 0L) {
+                recordingStoppedNs = System.nanoTime()
+            }
             recordingParser = null
             recordingReceiver.also { recordingReceiver = null }
         } ?: return

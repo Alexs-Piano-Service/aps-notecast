@@ -112,6 +112,17 @@ class MidiPlaybackState {
     }
 
     fun accept(data: ByteArray) {
+        MidiSystemReset.fromMessage(data)?.let { reset ->
+            // Include not-yet-used channels: a seek between the reset and their first event must
+            // still restore this mode's defaults (in particular GM2/XG drum-bank selection).
+            for (channel in 1..16) {
+                channelStates[channel] = Channel().apply {
+                    bankMsb = reset.defaultBankMsb(channel)
+                    pendingBankMsb = bankMsb
+                }
+            }
+            return
+        }
         val status = data.firstOrNull()?.toInt()?.and(0xFF) ?: return
         if (status !in 0x80..0xEF || data.size < 2) return
         val channel = (status and 0x0F) + 1
@@ -193,17 +204,20 @@ class MidiSeekIndex(
     init {
         require(checkpointInterval > 0)
         val state = MidiPlaybackState()
+        val usedChannels = sortedSetOf<Int>()
         val controllers = mutableMapOf<Int, MutableSet<Int>>()
         checkpoints += state.copy()
         events.forEachIndexed { index, event ->
             state.accept(event.data)
             val status = event.data.firstOrNull()?.toInt()?.and(0xFF) ?: 0
+            if (status in 0x80..0xEF && event.data.size >= 2) usedChannels += (status and 0x0F) + 1
             if (status in 0xB0..0xBF && event.data.size >= 3) {
                 controllers.getOrPut((status and 0x0F) + 1) { mutableSetOf() } += event.data[1].toInt() and 0x7F
             }
             if ((index + 1) % checkpointInterval == 0) checkpoints += state.copy()
         }
-        sourceChannels = state.channels.keys.toSet()
+        // A system reset initializes all 16 channels, but does not introduce 16 source parts.
+        sourceChannels = usedChannels
         controllersByChannel = controllers
     }
 

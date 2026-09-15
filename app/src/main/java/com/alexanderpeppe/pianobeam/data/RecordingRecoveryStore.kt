@@ -10,11 +10,14 @@ import java.util.UUID
 
 internal data class PendingRecording(
     val title: String,
+    // The original capture stays intact; midiBytes adds ending events only to the playable export.
     val events: List<MidiFileWriter.RecordedEvent>,
-    val id: String = UUID.randomUUID().toString()
+    val id: String = UUID.randomUUID().toString(),
+    // Elapsed recording time at completion or the last durable checkpoint, including silent gaps.
+    val endTimeUs: Long = events.maxOfOrNull { it.timeUs } ?: 0L
 ) {
-    val durationUs: Long get() = events.maxOfOrNull { it.timeUs } ?: 0L
-    fun midiBytes(): ByteArray = MidiFileWriter.write(title, events)
+    val durationUs: Long get() = maxOf(endTimeUs, events.maxOfOrNull { it.timeUs } ?: 0L, 0L)
+    fun midiBytes(): ByteArray = MidiFileWriter.write(title, events, endTimeUs = durationUs)
 }
 
 /** Private, atomic checkpoints, independent of library metadata and MIDI imports. */
@@ -25,9 +28,13 @@ internal class RecordingRecoveryStore(private val baseFile: File) {
     fun read(): PendingRecording? {
         if (!baseFile.exists() && !backupFile.exists()) return null
         return DataInputStream(file.openRead().buffered()).use { input ->
-            require(input.readInt() == 1) { "Unsupported recording recovery version" }
+            val version = input.readInt()
+            require(version in 1..2) { "Unsupported recording recovery version" }
             val id = UUID.fromString(input.readUTF()).toString()
             val title = input.readUTF()
+            val endTimeUs = if (version >= 2) input.readLong().also {
+                require(it >= 0) { "Invalid recording recovery end time" }
+            } else null
             val count = input.readInt()
             require(count >= 0 && count <= input.available() / 13) { "Invalid recording recovery event count" }
             val events = List(count) {
@@ -37,7 +44,7 @@ internal class RecordingRecoveryStore(private val baseFile: File) {
                 MidiFileWriter.RecordedEvent(timeUs, ByteArray(size).also { input.readFully(it) })
             }
             require(input.read() == -1) { "Unexpected recording recovery data" }
-            PendingRecording(title, events, id)
+            PendingRecording(title, events, id, endTimeUs ?: events.maxOfOrNull { it.timeUs } ?: 0L)
         }
     }
 
@@ -45,9 +52,10 @@ internal class RecordingRecoveryStore(private val baseFile: File) {
         val stream = file.startWrite()
         try {
             val output = DataOutputStream(stream.buffered())
-            output.writeInt(1)
+            output.writeInt(2)
             output.writeUTF(recording.id)
             output.writeUTF(recording.title)
+            output.writeLong(recording.durationUs)
             output.writeInt(recording.events.size)
             recording.events.forEach { event ->
                 output.writeLong(event.timeUs)

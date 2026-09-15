@@ -11,7 +11,12 @@ object MidiFileWriter {
         val data: ByteArray
     )
 
-    fun write(title: String, events: List<RecordedEvent>): ByteArray {
+    /** Writes a playable copy, leaving the captured events unchanged for recovery/raw preservation. */
+    fun write(
+        title: String,
+        events: List<RecordedEvent>,
+        endTimeUs: Long = events.maxOfOrNull { it.timeUs } ?: 0L
+    ): ByteArray {
         val cleanEvents = events
             .filter { it.data.isNotEmpty() }
             .sortedBy { it.timeUs }
@@ -26,6 +31,8 @@ object MidiFileWriter {
         track.writeVariableLength(0)
         track.write(byteArrayOf(0xFF.toByte(), 0x51, 0x03, 0x07, 0xA1.toByte(), 0x20))
 
+        val endingTimeUs = maxOf(0L, endTimeUs, events.maxOfOrNull { it.timeUs } ?: 0L)
+        val state = MidiPlaybackState()
         var lastTick = 0L
         cleanEvents.forEach { event ->
             val tick = ((event.timeUs.coerceAtLeast(0L) * PPQ) / DEFAULT_TEMPO_US_PER_QUARTER).coerceAtLeast(lastTick)
@@ -34,10 +41,31 @@ object MidiFileWriter {
                 track.writeVariableLength((tick - lastTick).toInt())
                 writeMidiEvent(track, midiData)
                 lastTick = tick
+                state.accept(midiData)
             }
         }
 
-        track.writeVariableLength(0)
+        val endingTick = ((endingTimeUs * PPQ) / DEFAULT_TEMPO_US_PER_QUARTER).coerceAtLeast(lastTick)
+        fun writeEndingEvent(data: ByteArray) {
+            track.writeVariableLength((endingTick - lastTick).toInt())
+            writeMidiEvent(track, data)
+            lastTick = endingTick
+        }
+        state.channels.forEach { (channel, channelState) ->
+            channelState.notes.forEachIndexed { note, count ->
+                repeat(count) {
+                    writeEndingEvent(byteArrayOf((0x80 or (channel - 1)).toByte(), note.toByte(), 0))
+                }
+            }
+            // Release even partial pedal values: continuous/half-pedal synths can sustain below 64.
+            MidiPedalFanInState.SupportedControllers.forEach { controller ->
+                if (channelState.controllers[controller] != 0) {
+                    writeEndingEvent(byteArrayOf((0xB0 or (channel - 1)).toByte(), controller.toByte(), 0))
+                }
+            }
+        }
+
+        track.writeVariableLength((endingTick - lastTick).toInt())
         track.write(byteArrayOf(0xFF.toByte(), 0x2F, 0x00))
 
         val out = ByteArrayOutputStream()
@@ -53,7 +81,7 @@ object MidiFileWriter {
     }
 
     private fun titleBytes(title: String): ByteArray =
-        title.trim().ifBlank { "APS NoteCast Recording" }.toByteArray(Charsets.ISO_8859_1)
+        title.trim().ifBlank { "APS NoteCast Recording" }.toByteArray(Charsets.UTF_8)
 
     private fun isWritableEvent(data: ByteArray): Boolean {
         val status = data.first().toInt() and 0xFF

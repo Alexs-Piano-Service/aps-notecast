@@ -192,6 +192,61 @@ class NoteCastRecordingTest {
     }
 
     @Test
+    fun finishingAHeldNoteUsesStopTimeAndClosesTheExport() {
+        seedHeldNote()
+        service.finishRecording("Held note")
+        await { !service.state.value.recording.isSaving }
+        val item = service.state.value.files.single { it.title == "Held note" }
+        val sequence = MidiFileParser.parse(MidiRepository(service).fileFor(item).readBytes(), item.title)
+        assertTrue(sequence.durationUs >= 2_000_000L)
+        assertEquals(2, sequence.events.size)
+        assertArrayEquals(byteArrayOf(0x80.toByte(), 60, 0), sequence.events.last().data)
+        assertEquals(sequence.durationUs, sequence.events.last().timeUs)
+    }
+
+    @Test
+    fun silentCheckpointsAdvanceTheRecoveredEndingWithoutAddingRawEvents() {
+        seedHeldNote()
+        invoke("checkpointRecording")
+        val store = RecordingRecoveryStore(File(service.noBackupFilesDir, "recording.recovery"))
+        val first = store.read()!!
+        assertTrue(first.durationUs >= 2_000_000L)
+        // Advance the capture clock without another MIDI callback or a wall-clock sleep.
+        setRecordingStartedNs(System.nanoTime() - 4_000_000_000L)
+        invoke("checkpointRecording")
+        val second = store.read()!!
+        assertTrue(second.durationUs >= 4_000_000L)
+        assertTrue(second.durationUs > first.durationUs)
+        assertEquals(1, second.events.size)
+        assertEquals(0L, second.events.single().timeUs)
+        val exported = MidiFileParser.parse(second.midiBytes(), second.title)
+        assertEquals(2, exported.events.size)
+        assertTrue(exported.durationUs >= 4_000_000L)
+    }
+
+    @Test
+    fun disconnectFreezesHeldNoteAndPedalEndingForRecoveryAndExport() {
+        seedHeldNote(listOf(
+            MidiFileWriter.RecordedEvent(0, byteArrayOf(0xB0.toByte(), 64, 127)),
+            MidiFileWriter.RecordedEvent(0, byteArrayOf(0x90.toByte(), 60, 100))
+        ))
+        invoke("closeMidiConnection")
+        val store = RecordingRecoveryStore(File(service.noBackupFilesDir, "recording.recovery"))
+        val stopped = store.read()!!
+        assertTrue(stopped.durationUs >= 2_000_000L)
+        assertEquals(2, stopped.events.size)
+        // Saving/checkpointing a pending take must not extend it beyond the disconnection.
+        setRecordingStartedNs(System.nanoTime() - 8_000_000_000L)
+        invoke("checkpointRecording")
+        assertEquals(stopped.durationUs, store.read()!!.durationUs)
+        val exported = MidiFileParser.parse(stopped.midiBytes(), stopped.title)
+        assertTrue(exported.events.any { it.timeUs == exported.durationUs &&
+            it.data.contentEquals(byteArrayOf(0x80.toByte(), 60, 0)) })
+        assertTrue(exported.events.any { it.timeUs == exported.durationUs &&
+            it.data.contentEquals(byteArrayOf(0xB0.toByte(), 64, 0)) })
+    }
+
+    @Test
     fun playbackCleanupDoesNotRemoveRecordingForegroundNotificationOrWakeLock() {
         seedCapture()
         invoke("startForegroundForRecording")
@@ -234,6 +289,22 @@ class NoteCastRecordingTest {
         setState(service.state.value.copy(recording = RecordingUiState(
             isRecording = true, title = "Original take", eventCount = 2, durationUs = 500_000
         )))
+    }
+
+    private fun seedHeldNote(captured: List<MidiFileWriter.RecordedEvent> = listOf(events.first())) {
+        @Suppress("UNCHECKED_CAST")
+        val capture = NoteCastService::class.java.getDeclaredField("recordingEvents").apply { isAccessible = true }
+            .get(service) as MutableList<MidiFileWriter.RecordedEvent>
+        capture.addAll(captured)
+        setRecordingStartedNs(System.nanoTime() - 2_000_000_000L)
+        setState(service.state.value.copy(recording = RecordingUiState(
+            isRecording = true, title = "Held note", eventCount = captured.size
+        )))
+    }
+
+    private fun setRecordingStartedNs(timeNs: Long) {
+        NoteCastService::class.java.getDeclaredField("recordingStartedNs").apply { isAccessible = true }
+            .setLong(service, timeNs)
     }
 
     private fun setState(state: AppUiState) {

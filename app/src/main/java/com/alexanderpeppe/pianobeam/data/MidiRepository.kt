@@ -608,7 +608,7 @@ class MidiRepository(private val context: Context) {
         val parseResult = runCatching { MidiFileParser.parse(bytes, displayName) }
         val item = MidiLibraryItem(
             id = id,
-            title = parseResult.getOrNull()?.title?.takeIf { it.isNotBlank() } ?: cleanTitle.removeMidiExtension(),
+            title = cleanTitle,
             originalName = displayName,
             storedFileName = storedName,
             durationUs = parseResult.getOrNull()?.durationUs ?: 0L,
