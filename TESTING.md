@@ -1,5 +1,18 @@
 # APS NoteCast field test notes
 
+## On-demand Disklavier suite
+
+With the isolated NoteCast Hardware Test build on an ADB-connected Android device
+and connected to the Disklavier's MIDI adapter, use
+`python3 scripts/test-disklavier.py status`, `list`, and `run` to inspect the
+connection, select cases, and run the playback checks.
+See [the hardware MIDI testing guide](docs/hardware-midi-testing.md) for explicit
+build/install commands, focused runs, reports, and receiver verification. The
+suite sends real notes and pedals only when invoked. On Linux, add
+`--capture-port CLIENT:PORT` to compare the app's channel-message output with MIDI
+received at a computer input. Physical key, pedal, and acoustic behavior still
+requires observation on the instrument.
+
 ## Library recovery and MIDI recording regressions
 
 Run the automated regressions with `./gradlew :app:testDebugUnitTest`. `MidiRepositoryRecoveryTest` uses disposable temporary directories under Robolectric to check malformed JSON, invalid catalog structure, read failures, atomic backup recovery, blocked mutations, and retry after repair. `MidiStreamParserTest` checks every possible callback partition of representative streams, all channel message classes, interleaved real-time bytes, SysEx continuation, timestamps, separate inputs, and a MIDI file write/read round trip. Android's [MidiReceiver contract](https://developer.android.com/reference/android/media/midi/MidiReceiver) permits splitting data between callbacks and requires receivers to copy retained bytes.
@@ -175,6 +188,16 @@ Use at least one expressive player-piano roll and one dense classical MIDI file 
 3. Stop, second-tap Stop cleanup, seek, skip, and song completion send pedal-off cleanup.
 4. Pedal-only channels can drive the selected acoustic piano input channel.
 5. Channel 3 is treated as piano-only only when it carries pedal/controller data without instrument note events.
+
+### Pedal routing with Mute and Solo
+
+Run `./gradlew :app:testDebugUnitTest --tests '*NoteCastPedalRoutingTest'` for the service regressions. Verify the following with a MIDI monitor and the receiving instrument before release:
+
+1. Use a file with piano notes and CC64 on source channel 2. Route it to output channel 1 and solo only source channel 2. Both notes and sustain must reach output channel 1, even when source channel 1 is muted or not soloed.
+2. Use a file with piano notes on channel 1 and CC64 on channel 3, with no notes anywhere on channel 3. Enable Fold pedals into piano channel and solo only channel 1. Both CC64 on (127 in binary mode) and off (0) must reach the piano output. Repeat with an explicit output assignment for the piano.
+3. Pause/resume and seek inside the sustained passage. Sustain must release during pause and restore at the new position only when that position calls for it. Change Solo during a held pedal and confirm no pedal remains stranded on an old output.
+4. Mute the pedal-only source and confirm its pedal contribution stops. Disable folding and confirm the pedal-only source follows its own Solo setting. Add notes to channel 3 and confirm its pedals no longer bypass Solo.
+5. Solo only a non-piano part on a separate output, or mute the soloed piano. The excluded pedal-only source must not engage sustain on the piano output.
 
 ## MIDI channel routing regression test
 

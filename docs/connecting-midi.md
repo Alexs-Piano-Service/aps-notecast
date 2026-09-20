@@ -74,4 +74,10 @@ APS NoteCast uses an Android foreground media service so playback controls can r
 - Confirm the receiving instrument uses the expected piano and pedal channels.
 - Test with a short, simple MIDI file before trying dense or expressive material.
 
+**Notes play without sustain**
+
+- Clear all Mute and Solo settings, including saved mixer settings, and replay a passage known to contain sustain. Some files store pedal data on a separate channel.
+- Enable **Fold pedals into piano channel** and select the receiver's acoustic-piano input channel. The standard pedal mode sends sustain as CC64; **Stable pedal values** sends clean 0/127 changes.
+- Run **Pedal Test On** with its test chord enabled, then **Pedal Test Off**. If the chord sustains correctly, compare the file's pedal data and channel routing with the working diagnostic output.
+
 For the complete hardware regression checklist, see [TESTING.md](../TESTING.md).

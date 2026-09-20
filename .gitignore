@@ -5,6 +5,8 @@ app/build/
 .externalNativeBuild/
 .cxx/
 captures/
+__pycache__/
+*.py[cod]
 
 # Local machine configuration
 local.properties

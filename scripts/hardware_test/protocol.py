@@ -1,0 +1,94 @@
+"""The debug provider's versioned JSON protocol, transported without UI actions."""
+from __future__ import annotations
+
+import base64
+import json
+import re
+import subprocess
+
+
+class BridgeError(RuntimeError):
+    pass
+
+
+def decode_response(output: str) -> dict:
+    match = re.search(r"\bresult=([A-Za-z0-9+/=_-]+)", output)
+    if not match:
+        raise BridgeError("Debug provider did not return a result: " + output.strip()[:800])
+    try:
+        response = json.loads(base64.b64decode(match.group(1), validate=True))
+    except (ValueError, UnicodeError) as error:
+        raise BridgeError("Malformed debug provider response") from error
+    if not isinstance(response, dict) or response.get("ok") is not True:
+        raise BridgeError(str(response.get("error", "Invalid response envelope"))
+                          if isinstance(response, dict) else "Invalid response envelope")
+    result = response.get("result")
+    if not isinstance(result, dict):
+        raise BridgeError("Debug provider result must be a JSON object")
+    return result
+
+
+def choose_serial(output: str, requested: str | None) -> str:
+    devices = {}
+    for line in output.splitlines():
+        fields = line.split()
+        if len(fields) >= 2 and not line.startswith(("List of devices", "*")):
+            devices[fields[0]] = fields[1]
+    if requested:
+        if devices.get(requested) != "device":
+            raise BridgeError(f"ADB device {requested!r} is not ready (state: {devices.get(requested, 'absent')})")
+        return requested
+    ready = [serial for serial, state in devices.items() if state == "device"]
+    if len(ready) != 1:
+        raise BridgeError(f"Expected exactly one ready ADB device; found {len(ready)}. Use --serial.")
+    return ready[0]
+
+
+class AdbBridge:
+    DEFAULT_PACKAGE = "com.alexanderpeppe.notecast.hardware"
+
+    def __init__(self, adb: str = "adb", serial: str | None = None, timeout: float = 20,
+                 package: str = DEFAULT_PACKAGE):
+        if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+", package):
+            raise BridgeError("Invalid Android package name")
+        self.adb = adb
+        self.timeout = timeout
+        self.uri = f"content://{package}.hardwaretest"
+        self.token = None
+        self.serial = choose_serial(self._process([adb, "devices"]), serial)
+
+    def _process(self, args: list[str], timeout: float | None = None) -> str:
+        try:
+            completed = subprocess.run(args, text=True, capture_output=True,
+                                       timeout=timeout or self.timeout, check=False)
+        except FileNotFoundError as error:
+            raise BridgeError(f"ADB executable not found: {self.adb}") from error
+        except subprocess.TimeoutExpired as error:
+            raise BridgeError(f"ADB command timed out after {timeout or self.timeout:g}s") from error
+        if completed.returncode:
+            raise BridgeError((completed.stderr or completed.stdout).strip()[:1000])
+        # `adb shell content` sometimes reports provider errors on stderr while exiting zero.
+        return completed.stdout + ("\n" + completed.stderr if completed.stderr else "")
+
+    def install(self, apk: str) -> None:
+        self._process([self.adb, "-s", self.serial, "install", "-r", apk], timeout=120)
+
+    def command(self, command: str, **fields) -> dict:
+        request = {"command": command, **fields}
+        if self.token:
+            request["token"] = self.token
+        encoded = base64.b64encode(json.dumps(request, separators=(",", ":")).encode()).decode()
+        # Base64 has no shell metacharacters; no user data enters Android's shell unencoded.
+        output = self._process([self.adb, "-s", self.serial, "shell", "content", "call",
+                                "--uri", self.uri, "--method", "command", "--arg", encoded])
+        return decode_response(output)
+
+    def begin(self) -> dict:
+        result = self.command("begin")
+        self.token = result["token"]
+        return result
+
+    def end(self) -> dict:
+        result = self.command("end")
+        self.token = None
+        return result

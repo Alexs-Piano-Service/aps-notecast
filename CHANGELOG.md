@@ -6,6 +6,7 @@ All notable changes to APS NoteCast are documented here.
 
 ### Fixed
 
+- Soloing a piano part now retains folded pedal data from separate pedal-only channels. Explicitly muted channels remain excluded, and pedal sources with notes still follow their own Solo setting.
 - Seeking now restores source bank/program, controllers, parameter values, pitch bend, and pedal state from cached checkpoints before playback continues with the current routing and overrides.
 - MIDI duration includes End-of-Track silence and tempo changes during that silence; pause and seek remain active while waiting for the song to end.
 - UTF-8 MIDI titles now decode before legacy encoding fallbacks, with regression coverage for Latin-1, Windows-1252, and Shift-JIS text.
@@ -15,6 +16,7 @@ All notable changes to APS NoteCast are documented here.
 
 ### Added
 
+- An on-demand Disklavier playback test suite with an isolated Android test app, focused cases, MIDI send traces, and JSON/JUnit reports.
 - Per-song MIDI output-channel assignments in the mixer, including automatic-route reset controls.
 - A selectable acoustic-piano input channel and an optional mode that merges every source channel into one Acoustic Grand Piano part.
 - USB MIDI adapters exposed by Android now appear in the adapter list and can be connected like Bluetooth MIDI devices.

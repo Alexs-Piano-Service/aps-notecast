@@ -46,6 +46,7 @@ import android.util.Log
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import com.alexanderpeppe.pianobeam.BuildConfig
 import com.alexanderpeppe.pianobeam.MainActivity
 import com.alexanderpeppe.pianobeam.R
 import com.alexanderpeppe.pianobeam.data.AppSettings
@@ -92,6 +93,7 @@ import com.alexanderpeppe.pianobeam.midi.MidiSystemReset
 import com.alexanderpeppe.pianobeam.midi.MidiStreamParser
 import com.alexanderpeppe.pianobeam.net.ApsNetworkStatus
 import com.alexanderpeppe.pianobeam.reporting.AppEventLog
+import com.alexanderpeppe.pianobeam.testing.HardwareTestHooks
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -104,6 +106,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -301,6 +304,8 @@ class NoteCastService : Service() {
     private val sourceNoteLedger = MidiSourceNoteLedger()
     @Volatile
     private var currentPlaybackPedalOnlyChannels: Set<Int> = emptySet()
+    @Volatile
+    private var currentPlaybackNoteChannels: Set<Int> = emptySet()
     private val sourceChannelStateLock = Any()
     private var sourceChannelStateSongId: String? = null
     private var sourcePlaybackState = MidiPlaybackState()
@@ -606,6 +611,7 @@ class NoteCastService : Service() {
         reconnectJob?.cancel()
         if (wasActive) sendPanicMessages()
         closeMidiConnection()
+        HardwareTestHooks.onServiceDestroyed()
         releaseWakeLock()
         if (::mediaSession.isInitialized) {
             mediaSession.isActive = false
@@ -625,6 +631,70 @@ class NoteCastService : Service() {
         serviceScope.launch(playbackDispatcher) {
             applySettingsOnPlaybackThread(settings)
         }
+    }
+
+    // The ADB command provider exists only in debug builds. These guarded entry points keep
+    // its commands on the same dispatchers and playback paths as the app's normal controls.
+    internal fun hardwareTestSettings(): AppSettings {
+        check(BuildConfig.DEBUG)
+        return appSettings
+    }
+
+    internal fun hardwareTestRequireIdle() {
+        check(BuildConfig.DEBUG)
+        val state = _state.value
+        check(!state.playback.isActive && diagnosticJob?.isActive != true && !state.playback.sustainPedalPressed) {
+            "Stop playback and piano diagnostics before beginning a hardware test session"
+        }
+        check(!state.recording.needsService && !state.recording.isRecovering && !state.recording.hasPendingRecording) {
+            "Finish recording and recovery before beginning a hardware test session"
+        }
+    }
+
+    internal suspend fun hardwareTestApplySettings(settings: AppSettings) {
+        check(BuildConfig.DEBUG)
+        withContext(playbackDispatcher) { applySettingsOnPlaybackThread(settings) }
+    }
+
+    internal fun hardwareTestPlay(items: List<MidiLibraryItem>, playlist: Boolean) {
+        check(BuildConfig.DEBUG)
+        check(_state.value.connection.connected && midiInputPort != null) { "Connect a MIDI receiver first" }
+        check(!_state.value.recording.needsService) { "Recording is active" }
+        require(items.isNotEmpty() && items.all { HardwareTestHooks.playbackFile(it.id) != null }) {
+            "Only fixtures loaded by the active hardware test session can be played"
+        }
+        playItems(
+            if (playlist && appSettings.shufflePlaylistsByDefault) items.shuffled() else items,
+            playlistName = if (playlist) "Hardware test" else null,
+            playlistId = if (playlist) "hardware-test" else null,
+            startIndex = 0
+        )
+    }
+
+    internal suspend fun hardwareTestBarrier() {
+        check(BuildConfig.DEBUG)
+        withContext(playbackDispatcher) { Unit }
+    }
+
+    internal suspend fun hardwareTestStop() {
+        check(BuildConfig.DEBUG)
+        val previousJob = withContext(Dispatchers.Main.immediate) {
+            playbackJob.also { stopPlayback(userRequested = false) }
+        }
+        previousJob?.join()
+        _state.first { !it.playback.isActive }
+        hardwareTestBarrier()
+    }
+
+    internal suspend fun hardwareTestPanic() {
+        check(BuildConfig.DEBUG)
+        hardwareTestStop()
+        withContext(Dispatchers.Main.immediate) { sendStoppedOutputCleanup() }.join()
+    }
+
+    internal fun hardwareTestRestoreLastPlayback(snapshot: LastPlaybackSnapshot) {
+        check(BuildConfig.DEBUG && !_state.value.playback.isActive)
+        _state.update { it.copy(lastPlayback = snapshot) }
     }
 
     private fun applySettingsOnPlaybackThread(settings: AppSettings) {
@@ -3130,13 +3200,13 @@ class NoteCastService : Service() {
         }
     }
 
-    private fun sendStoppedOutputCleanup() {
+    private fun sendStoppedOutputCleanup(): Job {
         val generation = playbackGeneration.incrementAndGet()
         playbackJob?.cancel()
         playbackJob = null
         skipRequest = 0
         seekRequestUs = -1L
-        serviceScope.launch(Dispatchers.IO) {
+        return serviceScope.launch(Dispatchers.IO) {
             repeat(2) { index ->
                 sendPanicMessages(clearTrackedNotesAfterSend = index == 1)
                 delay(120)
@@ -3513,7 +3583,7 @@ class NoteCastService : Service() {
         item: MidiLibraryItem,
         settings: AppSettings
     ): PreparedPlaybackData = withContext(Dispatchers.IO) {
-        val file = repository.fileFor(item)
+        val file = HardwareTestHooks.playbackFile(item.id) ?: repository.fileFor(item)
         val key = PreparedSequenceCacheKey(
             itemId = item.id,
             storedFileName = item.storedFileName,
@@ -3774,13 +3844,13 @@ class NoteCastService : Service() {
     }
 
 
-    private fun pianoOutputChannels(
-        settings: AppSettings = appSettings,
-        songId: String? = _state.value.playback.currentItemId
+    private fun pianoSourceChannels(
+        settings: AppSettings,
+        songId: String?
     ): List<Int> {
         val instrumentOverrides = settings.instrumentOverridesForSong(songId)
         val channelAssignments = settings.channelAssignmentsForSong(songId)
-        val routedPianoOutputs = _state.value.playbackChannels
+        return _state.value.playbackChannels
             .filter { channelInfo ->
                 MidiChannelRouter.isLikelyPianoSource(
                     sourceChannel = channelInfo.channel,
@@ -3791,7 +3861,15 @@ class NoteCastService : Service() {
                     mergeAllInstrumentsToPianoChannel = settings.mergeAllInstrumentsToPianoChannel
                 )
             }
-            .map { channelInfo -> outputChannelForCurrentPlayback(channelInfo.channel, settings, songId) }
+            .map { channelInfo -> channelInfo.channel }
+    }
+
+    private fun pianoOutputChannels(
+        settings: AppSettings = appSettings,
+        songId: String? = _state.value.playback.currentItemId
+    ): List<Int> {
+        val routedPianoOutputs = pianoSourceChannels(settings, songId)
+            .map { channel -> outputChannelForCurrentPlayback(channel, settings, songId) }
             .filter { channel -> channel in 1..16 }
             .distinct()
             .sorted()
@@ -3826,7 +3904,7 @@ class NoteCastService : Service() {
         var sent = false
         synchronized(midiSendLock) {
             if (!_state.value.playback.isPaused && pendingPauseCleanups.get() == 0) {
-                port.send(data, 0, data.size, timestampNs)
+                sendToMidiPort(port, data, timestampNs)
                 trackPlaybackNoteState(data)
                 sent = true
             }
@@ -3836,7 +3914,7 @@ class NoteCastService : Service() {
 
     private fun sendTrackedMidiData(port: MidiInputPort, data: ByteArray, timestampNs: Long) {
         synchronized(midiSendLock) {
-            port.send(data, 0, data.size, timestampNs)
+            sendToMidiPort(port, data, timestampNs)
             trackPlaybackNoteState(data)
         }
     }
@@ -4107,18 +4185,35 @@ class NoteCastService : Service() {
         }
         val controls = settings.channelControls.normalizedControls()
         val soloActive = controls.values.any { control -> control.solo }
+        val soloedPianoOutputs = if (soloActive && foldedOutputs.isNotEmpty()) {
+            pianoSourceChannels(settings, songId)
+                .filter { channel -> channel in currentPlaybackNoteChannels }
+                .filter { channel -> controls[channel]?.let { !it.muted && it.solo } == true }
+                .map { channel -> outputChannelForCurrentPlayback(channel, settings, songId) }
+                .filter { channel -> channel in foldedOutputs }
+                .distinct()
+                .sorted()
+        } else {
+            emptyList()
+        }
         return (1..16)
-            .filter { sourceChannel ->
-                val control = controls[sourceChannel] ?: MidiChannelControl(channel = sourceChannel)
-                !control.muted && (!soloActive || control.solo)
-            }
-            .associateWith { sourceChannel ->
-                if (foldedOutputs.isNotEmpty()) {
-                    foldedOutputs
-                } else {
-                    listOf(outputChannelForCurrentPlayback(sourceChannel, settings, songId))
+            .mapNotNull { sourceChannel ->
+                val control = controls.getValue(sourceChannel)
+                val destinations = when {
+                    control.muted -> emptyList()
+                    !soloActive || control.solo -> if (foldedOutputs.isNotEmpty()) {
+                        foldedOutputs
+                    } else {
+                        listOf(outputChannelForCurrentPlayback(sourceChannel, settings, songId))
+                    }
+                    // A separate pedal track accompanies the soloed piano when folding is on.
+                    // Keep explicit mute effective and leave note-bearing parts subject to solo.
+                    sourceChannel in currentPlaybackPedalOnlyChannels -> soloedPianoOutputs
+                    else -> emptyList()
                 }
+                destinations.takeIf { it.isNotEmpty() }?.let { sourceChannel to it }
             }
+            .toMap()
     }
 
     /**
@@ -4341,6 +4436,7 @@ class NoteCastService : Service() {
         resetSourceChannelState(item.id)
         sourceNoteLedger.reset()
         currentPlaybackPedalOnlyChannels = sequence.pedalAnalysis.pedalOnlyChannels
+        currentPlaybackNoteChannels = sequence.pedalAnalysis.noteEventCountsByChannel.keys
 
         fun sendCurrentPedalState() {
             currentPedalStateMessages(rollSustainNoteState, pedalFanInState).forEach { message ->
@@ -5906,11 +6002,21 @@ class NoteCastService : Service() {
 
     private fun sendMidiMessage(port: MidiInputPort, data: ByteArray, timestampNs: Long): Boolean =
         try {
-            port.send(data, 0, data.size, timestampNs)
+            sendToMidiPort(port, data, timestampNs)
             true
         } catch (_: Throwable) {
             false
         }
+
+    private fun sendToMidiPort(port: MidiInputPort, data: ByteArray, timestampNs: Long) {
+        try {
+            port.send(data, 0, data.size, timestampNs)
+        } catch (error: Throwable) {
+            HardwareTestHooks.recordSend(data, timestampNs, error.toString())
+            throw error
+        }
+        HardwareTestHooks.recordSend(data, timestampNs)
+    }
 
     private fun sendPedalReleaseMessages(port: MidiInputPort, timestampNs: Long): Boolean {
         var allSent = true

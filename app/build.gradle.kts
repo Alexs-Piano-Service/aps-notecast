@@ -37,6 +37,12 @@ android {
     }
 
     buildTypes {
+        create("hardwareTest") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".hardware"
+            versionNameSuffix = "-hardware-test"
+            matchingFallbacks += listOf("debug")
+        }
         release {
             isMinifyEnabled = true
             proguardFiles(
@@ -44,6 +50,14 @@ android {
                 "proguard-rules.pro"
             )
         }
+    }
+
+    sourceSets.getByName("hardwareTest") {
+        java.srcDir("src/debug/java")
+    }
+
+    sourceSets.getByName("testHardwareTest") {
+        java.srcDir("src/testDebug/java")
     }
 
     compileOptions {
@@ -60,6 +74,8 @@ android {
         unitTests.isIncludeAndroidResources = true
     }
 }
+
+configurations.getByName("hardwareTestImplementation").extendsFrom(configurations.getByName("debugImplementation"))
 
 kotlin {
     compilerOptions {
