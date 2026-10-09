@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="artwork_image_description">%1$s 的专辑封面</string>
+    <string name="artwork_unavailable">暂无专辑封面</string>
+    <string name="action_view_artwork">全屏显示专辑封面</string>
+    <string name="artwork_show_controls">显示播放控件</string>
+    <string name="artwork_hide_controls">隐藏播放控件</string>
+    <string name="action_import_folder">将文件夹导入为播放列表</string>
+    <string name="service_folder_scanning">正在读取 MIDI 文件夹…</string>
+    <string name="service_folder_imported">已将 %1$d 个 MIDI 文件导入到 %2$d 个播放列表。</string>
+    <string name="service_folder_partial">%1$s 已跳过 %2$d 个文件、%3$d 个文件夹和 %4$d 张封面图片。</string>
+    <string name="service_folder_empty">在此文件夹及其子文件夹中未找到 MIDI 文件。</string>
+    <string name="service_folder_failed">无法导入文件夹：%1$s</string>
+    <string name="instrument_lock_title">切换歌曲时保持乐器不变</string>
+    <string name="instrument_lock_description">即使歌曲包含乐器切换，所有旋律通道仍使用同一种乐器音色。通道 10 保留其打击乐音色。</string>
+    <string name="instrument_lock_choose">选择乐器</string>
+    <string name="instrument_lock_off">使用各首歌曲的乐器</string>
+    <string name="instrument_lock_unlock">解除锁定</string>
+    <string name="instrument_lock_search">搜索乐器</string>
+    <string name="instrument_lock_active">乐器已锁定</string>
+</resources>

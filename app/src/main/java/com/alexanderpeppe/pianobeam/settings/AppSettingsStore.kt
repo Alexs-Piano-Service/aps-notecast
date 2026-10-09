@@ -52,6 +52,7 @@ class AppSettingsStore(context: Context) {
             transposeSemitones = settings.transposeSemitones.coerceIn(-12, 12),
             recordingCountdownSeconds = settings.recordingCountdownSeconds.coerceIn(0, 8),
             acousticPianoInputChannel = settings.acousticPianoInputChannel.coerceIn(1, 16),
+            lockedInstrumentProgram = settings.lockedInstrumentProgram?.takeIf { it in 0..127 },
             channelControls = normalizedChannelControls(settings.channelControls),
             songInstrumentOverrides = normalizedSongInstrumentOverrides(settings.songInstrumentOverrides),
             songChannelAssignments = normalizedSongChannelAssignments(settings.songChannelAssignments)
@@ -77,6 +78,7 @@ class AppSettingsStore(context: Context) {
                 KEY_MERGE_ALL_INSTRUMENTS_TO_PIANO_CHANNEL,
                 cleanSettings.mergeAllInstrumentsToPianoChannel
             )
+            .putInt(KEY_LOCKED_INSTRUMENT_PROGRAM, cleanSettings.lockedInstrumentProgram ?: -1)
             .putBoolean(KEY_APP_CONTROLS_VOLUME, cleanSettings.volumeControlMode == VolumeControlMode.LegacyVolumeScaling)
             .putBoolean(KEY_VELOCITY_SCALING_ENABLED, cleanSettings.velocityScalingEnabled)
             .putInt(KEY_MINIMUM_NOTE_VELOCITY, cleanSettings.minimumNoteVelocity)
@@ -128,6 +130,8 @@ class AppSettingsStore(context: Context) {
                 KEY_MERGE_ALL_INSTRUMENTS_TO_PIANO_CHANNEL,
                 false
             ),
+            lockedInstrumentProgram = preferences.getInt(KEY_LOCKED_INSTRUMENT_PROGRAM, -1)
+                .takeIf { it in 0..127 },
             velocityScalingEnabled = preferences.getBoolean(KEY_VELOCITY_SCALING_ENABLED, true),
             minimumNoteVelocity = preferences.getInt(KEY_MINIMUM_NOTE_VELOCITY, 32).coerceIn(1, 127),
             tempoPercent = preferences.getInt(KEY_TEMPO_PERCENT, 100).coerceIn(50, 150),
@@ -306,6 +310,7 @@ class AppSettingsStore(context: Context) {
         private const val KEY_FOLD_PEDALS_INTO_PIANO_CHANNEL = "fold_pedals_into_piano_channel"
         private const val KEY_ACOUSTIC_PIANO_INPUT_CHANNEL = "acoustic_piano_input_channel"
         private const val KEY_MERGE_ALL_INSTRUMENTS_TO_PIANO_CHANNEL = "merge_all_instruments_to_piano_channel"
+        private const val KEY_LOCKED_INSTRUMENT_PROGRAM = "locked_instrument_program"
         private const val KEY_APP_CONTROLS_VOLUME = "app_controls_volume"
         private const val KEY_VELOCITY_SCALING_ENABLED = "velocity_scaling_enabled"
         private const val KEY_MINIMUM_NOTE_VELOCITY = "minimum_note_velocity"

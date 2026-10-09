@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="artwork_image_description">Okładka albumu dla %1$s</string>
+    <string name="artwork_unavailable">Brak okładki albumu</string>
+    <string name="action_view_artwork">Pokaż okładkę albumu na pełnym ekranie</string>
+    <string name="artwork_show_controls">Pokaż sterowanie odtwarzaniem</string>
+    <string name="artwork_hide_controls">Ukryj sterowanie odtwarzaniem</string>
+    <string name="action_import_folder">Importuj folder jako listy odtwarzania</string>
+    <string name="service_folder_scanning">Odczytywanie folderów MIDI…</string>
+    <string name="service_folder_imported">Zaimportowane pliki MIDI: %1$d. Utworzone listy odtwarzania: %2$d.</string>
+    <string name="service_folder_partial">%1$s Pominięte pliki: %2$d, foldery: %3$d i okładki: %4$d.</string>
+    <string name="service_folder_empty">Nie znaleziono plików MIDI w tym folderze ani w jego podfolderach.</string>
+    <string name="service_folder_failed">Nie udało się zaimportować folderu: %1$s</string>
+    <string name="instrument_lock_title">Zachowuj instrument między utworami</string>
+    <string name="instrument_lock_description">Używaj jednego instrumentu we wszystkich kanałach melodycznych, nawet gdy utwory zmieniają instrumenty. Kanał 10 zachowuje brzmienia perkusyjne.</string>
+    <string name="instrument_lock_choose">Wybierz instrument</string>
+    <string name="instrument_lock_off">Używaj instrumentów zapisanych w utworach</string>
+    <string name="instrument_lock_unlock">Odblokuj</string>
+    <string name="instrument_lock_search">Szukaj instrumentów</string>
+    <string name="instrument_lock_active">Instrument zablokowany</string>
+</resources>

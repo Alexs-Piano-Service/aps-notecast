@@ -37,6 +37,17 @@ class HardwareTestSettingsTest {
         }
     }
 
+    @Test fun instrumentLockSupportsProgramZeroAndNullAndRejectsInvalidPrograms() {
+        val locked = patch("""{"lockedInstrumentProgram":0}""")
+        assertEquals(0, locked.lockedInstrumentProgram)
+        assertEquals(locked, HardwareTestSettings.patch(AppSettings(), HardwareTestSettings.json(locked), emptySet()))
+        assertNull(patch("""{"lockedInstrumentProgram":null}""", locked).lockedInstrumentProgram)
+        assertNull(HardwareTestSettings.patch(locked, HardwareTestSettings.json(AppSettings()), emptySet()).lockedInstrumentProgram)
+        for (value in listOf("-1", "128", "1.5", "\"40\"", "true")) {
+            assertThrows(IllegalArgumentException::class.java) { patch("""{"lockedInstrumentProgram":$value}""") }
+        }
+    }
+
     @Test fun numericStringsAndFractionsAndWrongBooleanTypesFail() {
         for (json in listOf("""{"tempoPercent":"100"}""", """{"tempoPercent":100.5}""",
             """{"transposeSemitones":null}""", """{"foldPedalsIntoPianoChannel":"true"}""")) {

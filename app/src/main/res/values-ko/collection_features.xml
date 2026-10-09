@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="artwork_image_description">%1$s의 앨범 아트</string>
+    <string name="artwork_unavailable">앨범 아트가 없습니다</string>
+    <string name="action_view_artwork">앨범 아트 전체 화면으로 보기</string>
+    <string name="artwork_show_controls">재생 컨트롤 표시</string>
+    <string name="artwork_hide_controls">재생 컨트롤 숨기기</string>
+    <string name="action_import_folder">폴더를 재생목록으로 가져오기</string>
+    <string name="service_folder_scanning">MIDI 폴더 읽는 중…</string>
+    <string name="service_folder_imported">MIDI 파일 %1$d개를 재생목록 %2$d개로 가져왔습니다.</string>
+    <string name="service_folder_partial">%1$s 파일 %2$d개, 폴더 %3$d개, 커버 이미지 %4$d개를 건너뛰었습니다.</string>
+    <string name="service_folder_empty">이 폴더와 하위 폴더에서 MIDI 파일을 찾을 수 없습니다.</string>
+    <string name="service_folder_failed">폴더를 가져올 수 없습니다: %1$s</string>
+    <string name="instrument_lock_title">곡이 바뀌어도 악기 고정</string>
+    <string name="instrument_lock_description">곡에 악기 변경이 포함되어 있어도 모든 멜로디 채널에 같은 악기 음색을 사용합니다. 채널 10의 타악기 음색은 유지됩니다.</string>
+    <string name="instrument_lock_choose">악기 선택</string>
+    <string name="instrument_lock_off">각 곡의 악기 사용</string>
+    <string name="instrument_lock_unlock">고정 해제</string>
+    <string name="instrument_lock_search">악기 검색</string>
+    <string name="instrument_lock_active">악기 고정됨</string>
+</resources>

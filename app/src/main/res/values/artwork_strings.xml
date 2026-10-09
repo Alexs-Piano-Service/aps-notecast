@@ -1,0 +1,7 @@
+<resources>
+    <string name="artwork_image_description">Album artwork for %1$s</string>
+    <string name="artwork_unavailable">No album artwork available</string>
+    <string name="action_view_artwork">Show album artwork full screen</string>
+    <string name="artwork_show_controls">Show playback controls</string>
+    <string name="artwork_hide_controls">Hide playback controls</string>
+</resources>

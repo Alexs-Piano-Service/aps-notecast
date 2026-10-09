@@ -1,0 +1,1 @@
+Improves sustain routing when soloing piano parts, including pedal data on separate channels. Adds per-song output routing and a selectable piano channel. Improves seeking, MIDI timing, recording recovery, and library protection. Includes expanded playback regression testing.

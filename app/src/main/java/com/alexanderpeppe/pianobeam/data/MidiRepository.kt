@@ -1,6 +1,7 @@
 package com.alexanderpeppe.pianobeam.data
 
 import android.content.Context
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.AtomicFile
@@ -13,11 +14,15 @@ import java.io.File
 import java.io.IOException
 import java.nio.file.Files
 import java.util.UUID
+import java.util.Locale
 import java.util.zip.ZipInputStream
 
 class MidiRepository(private val context: Context) {
     companion object {
         private const val IMPORTED_NAME_NORMALIZATION_VERSION = 1
+        private const val MAX_ARTWORK_BYTES = 20 * 1024 * 1024
+        private val ARTWORK_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp")
+        private val ARTWORK_NAMES = listOf("cover", "folder", "album", "front")
         private const val DEMO_BEETHOVEN_FUR_ELISE_ID = "demo-mutopia-beethoven-fur-elise"
         private const val DEMO_BEETHOVEN_FUR_ELISE_FILE = "demo_beethoven_fur_elise.mid"
         private const val DEMO_BEETHOVEN_FUR_ELISE_TITLE = "Beethoven - Für Elise, WoO 59"
@@ -93,6 +98,15 @@ class MidiRepository(private val context: Context) {
         val snapshot: LibrarySnapshot
     )
 
+    data class FolderImportResult(
+        val importedItems: List<MidiLibraryItem>,
+        val createdPlaylists: List<MidiPlaylist>,
+        val failedItems: Int,
+        val failedFolders: Int,
+        val failedArtwork: Int,
+        val snapshot: LibrarySnapshot
+    )
+
     private data class ZipMidiEntry(
         val displayName: String,
         val bytes: ByteArray
@@ -116,6 +130,7 @@ class MidiRepository(private val context: Context) {
     }
 
     private val midiDir: File = File(context.filesDir, "midi").apply { mkdirs() }
+    private val artworkDir: File = File(context.filesDir, "artwork")
     private val midiStagingDir: File = File(context.filesDir, "midi-import-staging")
     private val metadataFile: File = File(context.filesDir, "library.json")
     private val atomicMetadataFile = AtomicFile(metadataFile)
@@ -365,6 +380,137 @@ class MidiRepository(private val context: Context) {
         )
     }
 
+    /** Copies each folder's direct MIDI files and cover into a separate, durable playlist. */
+    @Synchronized
+    fun importFolder(
+        treeUri: Uri,
+        onProgress: (BatchImportProgress) -> Unit = {}
+    ): FolderImportResult = importFolder(DocumentTree(context.contentResolver, treeUri), onProgress)
+
+    @Synchronized
+    internal fun importFolder(
+        documents: FolderDocuments,
+        onProgress: (BatchImportProgress) -> Unit = {}
+    ): FolderImportResult {
+        val snapshot = load()
+        val root = documents.root()
+        require(root.isDirectory) { "Select a folder containing MIDI files." }
+        val order = compareBy<FolderDocument>({ it.name.lowercase(Locale.ROOT) }, { it.name }, { it.uri.toString() })
+        val folders = mutableListOf<Pair<String, List<FolderDocument>>>()
+        val pending = java.util.ArrayDeque<Pair<FolderDocument, String>>()
+        val visited = mutableSetOf<Uri>()
+        var failedFolders = 0
+        pending.add(root to "")
+        while (pending.isNotEmpty()) {
+            val (folder, path) = pending.removeFirst()
+            if (!visited.add(folder.uri)) continue
+            val children = try {
+                documents.children(folder).sortedWith(order)
+            } catch (_: Exception) {
+                failedFolders++
+                continue
+            }
+            folders += path to children.filterNot { it.isDirectory }
+            children.filter { it.isDirectory }.forEach { child ->
+                pending.add(child to if (path.isEmpty()) child.name else "$path / ${child.name}")
+            }
+        }
+
+        val totalItems = folders.sumOf { (_, entries) -> entries.count { it.name.isMidiFileName() } }
+        val importedItems = mutableListOf<MidiLibraryItem>()
+        val createdPlaylists = mutableListOf<MidiPlaylist>()
+        val copiedArtwork = mutableListOf<File>()
+        val importedAtMs = System.currentTimeMillis()
+        var processedItems = 0
+        var failedItems = 0
+        var failedArtwork = 0
+        try {
+            onProgress(BatchImportProgress(0, totalItems, 0, 0, root.name))
+            folders.forEach { (path, entries) ->
+                val midiFiles = entries.filter { it.name.isMidiFileName() }
+                if (midiFiles.isEmpty()) return@forEach
+                val artworkCandidates = entries.filter { it.name.artworkExtension() in ARTWORK_EXTENSIONS }
+                    .sortedWith(compareBy<FolderDocument> {
+                        ARTWORK_NAMES.indexOf(it.name.substringBeforeLast('.').lowercase(Locale.ROOT))
+                            .takeIf { rank -> rank >= 0 } ?: ARTWORK_NAMES.size
+                    }.then(order))
+                val artwork = artworkCandidates.firstNotNullOfOrNull { document ->
+                    runCatching { copyFolderArtwork(documents, document) }.getOrNull()
+                }
+                if (artworkCandidates.isNotEmpty() && artwork == null) failedArtwork++
+                artwork?.let { copiedArtwork += it }
+                val folderItems = mutableListOf<MidiLibraryItem>()
+                midiFiles.forEach { document ->
+                    try {
+                        val bytes = documents.open(document).use { it.readBytes() }
+                        val item = createMidiItem(
+                            bytes = bytes,
+                            displayName = document.name,
+                            notePrefix = "Folder: ${if (path.isEmpty()) root.name else "${root.name} / $path"}",
+                            preferredTitle = null,
+                            importedAtMs = importedAtMs + processedItems,
+                            preferDisplayNameTitle = true,
+                            replaceTitleSeparators = false,
+                            failOnParseError = true
+                        ).copy(artworkFileName = artwork?.name)
+                        importedItems += item
+                        folderItems += item
+                    } catch (_: Exception) {
+                        failedItems++
+                    }
+                    processedItems++
+                    onProgress(BatchImportProgress(processedItems, totalItems, importedItems.size, failedItems, document.name))
+                }
+                if (folderItems.isNotEmpty()) {
+                    createdPlaylists += MidiPlaylist(
+                        id = UUID.randomUUID().toString(),
+                        name = path.ifEmpty { root.name },
+                        itemIds = folderItems.map { it.id },
+                        createdAtMs = importedAtMs + createdPlaylists.size
+                    )
+                } else {
+                    artwork?.delete()
+                }
+            }
+            val updated = if (importedItems.isEmpty()) snapshot else save(snapshot.copy(
+                files = snapshot.files + importedItems,
+                playlists = snapshot.playlists + createdPlaylists
+            ))
+            return FolderImportResult(importedItems, createdPlaylists, failedItems, failedFolders, failedArtwork, updated)
+        } catch (t: Throwable) {
+            importedItems.forEach { item -> runCatching { fileFor(item).delete() } }
+            copiedArtwork.forEach { file -> runCatching { file.delete() } }
+            throw t
+        }
+    }
+
+    private fun copyFolderArtwork(documents: FolderDocuments, document: FolderDocument): File {
+        check(artworkDir.isDirectory || artworkDir.mkdirs()) { "Could not create the artwork directory." }
+        val outFile = File(artworkDir, "${UUID.randomUUID()}.${document.name.artworkExtension()}")
+        try {
+            documents.open(document).use { input ->
+                outFile.outputStream().use { output ->
+                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                    var total = 0
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count == -1) break
+                        total += count
+                        require(total <= MAX_ARTWORK_BYTES) { "Album artwork exceeds 20 MB." }
+                        output.write(buffer, 0, count)
+                    }
+                }
+            }
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(outFile.absolutePath, bounds)
+            require(bounds.outWidth > 0 && bounds.outHeight > 0) { "Could not decode album artwork." }
+            return outFile
+        } catch (t: Throwable) {
+            runCatching { outFile.delete() }
+            throw t
+        }
+    }
+
     @Synchronized
     fun importZipBytes(bytes: ByteArray, displayName: String): LibraryMutation<ImportResult> {
         val snapshot = load()
@@ -540,7 +686,8 @@ class MidiRepository(private val context: Context) {
         importedAtMs: Long,
         preferDisplayNameTitle: Boolean,
         replaceTitleSeparators: Boolean,
-        outputDirectory: File = midiDir
+        outputDirectory: File = midiDir,
+        failOnParseError: Boolean = false
     ): MidiLibraryItem {
         val cleanDisplayName = displayName
             .ifBlank { "Imported MIDI ${System.currentTimeMillis()}.mid" }
@@ -554,6 +701,7 @@ class MidiRepository(private val context: Context) {
         return try {
             outFile.writeBytes(bytes)
             val parseResult = runCatching { MidiFileParser.parse(bytes, cleanDisplayName) }
+            if (failOnParseError) parseResult.getOrThrow()
             val displayNameTitle = cleanDisplayName
                 .removeMidiExtension()
                 .normalizeImportedTitleText(replaceHyphenSymbols = replaceTitleSeparators)
@@ -646,6 +794,7 @@ class MidiRepository(private val context: Context) {
         val files = if (item == null) snapshot.files else snapshot.files.filterNot { it.id == itemId }
         val updated = save(snapshot.copy(files = files, playlists = playlists))
         if (item != null) runCatching { File(midiDir, item.storedFileName).delete() }
+        cleanupUnusedArtwork(updated)
         return updated
     }
 
@@ -666,6 +815,7 @@ class MidiRepository(private val context: Context) {
         val files = if (filesToDelete.isEmpty()) snapshot.files else snapshot.files.filterNot { it.id in idsToDelete }
         val updated = save(snapshot.copy(files = files, playlists = playlists))
         filesToDelete.forEach { item -> runCatching { File(midiDir, item.storedFileName).delete() } }
+        cleanupUnusedArtwork(updated)
         return updated
     }
 
@@ -673,6 +823,7 @@ class MidiRepository(private val context: Context) {
     fun purgeLibrary(): LibrarySnapshot {
         val updated = save(LibrarySnapshot(bundledDemosEnabled = false))
         midiDir.listFiles()?.forEach { file -> runCatching { file.deleteRecursively() } }
+        artworkDir.listFiles()?.forEach { file -> runCatching { file.deleteRecursively() } }
         return updated
     }
 
@@ -817,11 +968,23 @@ class MidiRepository(private val context: Context) {
 
     fun fileFor(item: MidiLibraryItem): File = File(midiDir, item.storedFileName)
 
+    fun artworkFileFor(item: MidiLibraryItem): File? = item.artworkFileName
+        ?.safeArtworkFileName()
+        ?.let { name -> File(artworkDir, name) }
+        ?.takeIf { file ->
+            runCatching { file.isFile && file.canonicalFile.parentFile == artworkDir.canonicalFile }.getOrDefault(false)
+        }
+
+    private fun cleanupUnusedArtwork(snapshot: LibrarySnapshot) {
+        val referenced = snapshot.files.mapNotNull { it.artworkFileName }.toSet()
+        artworkDir.listFiles()?.filterNot { it.name in referenced }?.forEach { file -> runCatching { file.delete() } }
+    }
+
     @Synchronized
     fun exportBackupJson(): String {
         val snapshot = load()
         val root = JSONObject()
-        root.put("version", 1)
+        root.put("version", 2)
         root.put("bundledDemosEnabled", snapshot.bundledDemosEnabled)
         root.put("files", JSONArray().also { array ->
             snapshot.files.forEach { item ->
@@ -834,9 +997,18 @@ class MidiRepository(private val context: Context) {
                     put("durationUs", item.durationUs)
                     put("importedAtMs", item.importedAtMs)
                     put("notes", item.notes)
+                    item.artworkFileName?.safeArtworkFileName()?.let { put("artworkFileName", it) }
                     if (file.exists()) {
                         put("contentBase64", Base64.encodeToString(file.readBytes(), Base64.NO_WRAP))
                     }
+                })
+            }
+        })
+        root.put("artwork", JSONArray().also { array ->
+            snapshot.files.mapNotNull { artworkFileFor(it) }.distinctBy { it.name }.forEach { file ->
+                array.put(JSONObject().apply {
+                    put("storedFileName", file.name)
+                    put("contentBase64", Base64.encodeToString(file.readBytes(), Base64.NO_WRAP))
                 })
             }
         })
@@ -858,39 +1030,66 @@ class MidiRepository(private val context: Context) {
 
     @Synchronized
     fun restoreBackupJson(json: String): LibrarySnapshot {
-        load()
+        val previous = load()
         val root = JSONObject(json)
         val fileArray = root.optJSONArray("files") ?: JSONArray()
         val restoredFiles = mutableListOf<MidiLibraryItem>()
-        midiDir.listFiles()?.forEach { it.delete() }
-        for (index in 0 until fileArray.length()) {
-            val obj = fileArray.optJSONObject(index) ?: continue
-            val storedName = File(obj.optString("storedFileName", "${UUID.randomUUID()}.mid")).name
-            val encoded = obj.optString("contentBase64", "")
-            if (encoded.isBlank()) continue
-            val bytes = Base64.decode(encoded, Base64.DEFAULT)
-            File(midiDir, storedName).writeBytes(bytes)
-            restoredFiles += MidiLibraryItem(
-                id = obj.optString("id", UUID.randomUUID().toString()),
-                title = obj.optString("title", obj.optString("originalName", "Restored MIDI").removeMidiExtension()),
-                originalName = obj.optString("originalName", storedName),
-                storedFileName = storedName,
-                durationUs = obj.optLong("durationUs", 0L),
-                importedAtMs = obj.optLong("importedAtMs", System.currentTimeMillis()),
-                notes = obj.optString("notes", "")
+        val newArtifacts = mutableListOf<File>()
+        val updated = try {
+            val restoredArtwork = mutableMapOf<String, String>()
+            val artworkArray = root.optJSONArray("artwork") ?: JSONArray()
+            for (index in 0 until artworkArray.length()) {
+                val obj = artworkArray.optJSONObject(index) ?: continue
+                val sourceName = obj.optString("storedFileName").safeArtworkFileName() ?: continue
+                val encoded = obj.optString("contentBase64", "")
+                if (encoded.isBlank()) continue
+                require(encoded.length <= ((MAX_ARTWORK_BYTES + 2) / 3) * 4 + 1024) { "Album artwork exceeds 20 MB." }
+                val bytes = Base64.decode(encoded, Base64.DEFAULT)
+                require(bytes.size <= MAX_ARTWORK_BYTES) { "Album artwork exceeds 20 MB." }
+                check(artworkDir.isDirectory || artworkDir.mkdirs()) { "Could not create the artwork directory." }
+                val file = File(artworkDir, "${UUID.randomUUID()}.${sourceName.artworkExtension()}")
+                newArtifacts += file
+                file.writeBytes(bytes)
+                restoredArtwork[sourceName] = file.name
+            }
+            for (index in 0 until fileArray.length()) {
+                val obj = fileArray.optJSONObject(index) ?: continue
+                val encoded = obj.optString("contentBase64", "")
+                if (encoded.isBlank()) continue
+                // New local names keep both path traversal and an interrupted restore from damaging existing files.
+                val storedName = "${UUID.randomUUID()}.mid"
+                val file = File(midiDir, storedName)
+                newArtifacts += file
+                file.writeBytes(Base64.decode(encoded, Base64.DEFAULT))
+                restoredFiles += MidiLibraryItem(
+                    id = obj.optString("id", UUID.randomUUID().toString()),
+                    title = obj.optString("title", obj.optString("originalName", "Restored MIDI").removeMidiExtension()),
+                    originalName = obj.optString("originalName", File(obj.optString("storedFileName", storedName)).name),
+                    storedFileName = storedName,
+                    durationUs = obj.optLong("durationUs", 0L),
+                    importedAtMs = obj.optLong("importedAtMs", System.currentTimeMillis()),
+                    notes = obj.optString("notes", ""),
+                    artworkFileName = restoredArtwork[obj.optString("artworkFileName")]
+                )
+            }
+            val restoredIds = restoredFiles.map { it.id }.toSet()
+            val playlists = root.optJSONArray("playlists")?.toPlaylists()
+                ?.map { playlist -> playlist.copy(itemIds = playlist.itemIds.filter { it in restoredIds }) }
+                ?: emptyList()
+            save(
+                LibrarySnapshot(
+                    files = restoredFiles,
+                    playlists = playlists,
+                    bundledDemosEnabled = root.optBoolean("bundledDemosEnabled", true)
+                ).normalizeImportedNames()
             )
+        } catch (t: Throwable) {
+            newArtifacts.forEach { file -> runCatching { file.delete() } }
+            throw t
         }
-        val restoredIds = restoredFiles.map { it.id }.toSet()
-        val playlists = root.optJSONArray("playlists")?.toPlaylists()
-            ?.map { playlist -> playlist.copy(itemIds = playlist.itemIds.filter { it in restoredIds }) }
-            ?: emptyList()
-        return save(
-            LibrarySnapshot(
-                files = restoredFiles,
-                playlists = playlists,
-                bundledDemosEnabled = root.optBoolean("bundledDemosEnabled", true)
-            ).normalizeImportedNames()
-        )
+        previous.files.forEach { item -> runCatching { fileFor(item).delete() } }
+        cleanupUnusedArtwork(updated)
+        return updated
     }
 
     @Synchronized
@@ -931,6 +1130,7 @@ class MidiRepository(private val context: Context) {
                     put("durationUs", item.durationUs)
                     put("importedAtMs", item.importedAtMs)
                     put("notes", item.notes)
+                    item.artworkFileName?.safeArtworkFileName()?.let { put("artworkFileName", it) }
                 })
             }
         })
@@ -986,7 +1186,8 @@ class MidiRepository(private val context: Context) {
                     storedFileName = obj.optString("storedFileName"),
                     durationUs = obj.optLong("durationUs", 0L),
                     importedAtMs = obj.optLong("importedAtMs", 0L),
-                    notes = obj.optString("notes", "")
+                    notes = obj.optString("notes", ""),
+                    artworkFileName = obj.optString("artworkFileName").safeArtworkFileName()
                 )
             )
         }
@@ -1071,6 +1272,13 @@ class MidiRepository(private val context: Context) {
 
     private fun String.isMidiFileName(): Boolean =
         endsWith(".mid", ignoreCase = true) || endsWith(".midi", ignoreCase = true)
+
+    private fun String.artworkExtension(): String = substringAfterLast('.', "").lowercase(Locale.ROOT)
+
+    private fun String.safeArtworkFileName(): String? = takeIf {
+        it.isNotBlank() && it.length <= 255 && it.artworkExtension() in ARTWORK_EXTENSIONS &&
+            it.matches(Regex("[A-Za-z0-9][A-Za-z0-9._-]*")) && ".." !in it
+    }
 
     private fun String.isZipFileName(): Boolean =
         endsWith(".zip", ignoreCase = true)

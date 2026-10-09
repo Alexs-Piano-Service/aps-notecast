@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="artwork_image_description">%1$s のアルバムアート</string>
+    <string name="artwork_unavailable">アルバムアートがありません</string>
+    <string name="action_view_artwork">アルバムアートを全画面表示</string>
+    <string name="artwork_show_controls">再生コントロールを表示</string>
+    <string name="artwork_hide_controls">再生コントロールを非表示</string>
+    <string name="action_import_folder">フォルダをプレイリストとしてインポート</string>
+    <string name="service_folder_scanning">MIDI フォルダを読み取り中…</string>
+    <string name="service_folder_imported">%1$d 個の MIDI ファイルを %2$d 個のプレイリストにインポートしました。</string>
+    <string name="service_folder_partial">%1$s ファイル %2$d 個、フォルダ %3$d 個、カバー画像 %4$d 枚をスキップしました。</string>
+    <string name="service_folder_empty">このフォルダとサブフォルダに MIDI ファイルが見つかりませんでした。</string>
+    <string name="service_folder_failed">フォルダをインポートできませんでした：%1$s</string>
+    <string name="instrument_lock_title">曲が変わっても音色を固定</string>
+    <string name="instrument_lock_description">曲に音色の変更が含まれていても、すべてのメロディ用チャンネルで同じ音色を使います。チャンネル 10 の打楽器音はそのまま維持されます。</string>
+    <string name="instrument_lock_choose">音色を選択</string>
+    <string name="instrument_lock_off">各曲の音色を使用</string>
+    <string name="instrument_lock_unlock">固定を解除</string>
+    <string name="instrument_lock_search">音色を検索</string>
+    <string name="instrument_lock_active">音色を固定中</string>
+</resources>

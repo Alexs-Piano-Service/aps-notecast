@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="artwork_image_description">Albumhoes voor %1$s</string>
+    <string name="artwork_unavailable">Geen albumhoes beschikbaar</string>
+    <string name="action_view_artwork">Albumhoes op volledig scherm weergeven</string>
+    <string name="artwork_show_controls">Afspeelbediening tonen</string>
+    <string name="artwork_hide_controls">Afspeelbediening verbergen</string>
+    <string name="action_import_folder">Map als afspeellijsten importeren</string>
+    <string name="service_folder_scanning">MIDI-mappen lezen…</string>
+    <string name="service_folder_imported">Geïmporteerde MIDI-bestanden: %1$d. Aangemaakte afspeellijsten: %2$d.</string>
+    <string name="service_folder_partial">%1$s Overgeslagen bestanden: %2$d, mappen: %3$d en albumhoezen: %4$d.</string>
+    <string name="service_folder_empty">Geen MIDI-bestanden gevonden in deze map of de bijbehorende submappen.</string>
+    <string name="service_folder_failed">Kan de map niet importeren: %1$s</string>
+    <string name="instrument_lock_title">Instrument vastzetten voor alle nummers</string>
+    <string name="instrument_lock_description">Gebruik één instrument voor alle melodiekanalen, ook als nummers van instrument wisselen. Kanaal 10 behoudt zijn slagwerkklanken.</string>
+    <string name="instrument_lock_choose">Instrument kiezen</string>
+    <string name="instrument_lock_off">De instrumenten van elk nummer gebruiken</string>
+    <string name="instrument_lock_unlock">Ontgrendelen</string>
+    <string name="instrument_lock_search">Instrumenten zoeken</string>
+    <string name="instrument_lock_active">Instrument vastgezet</string>
+</resources>

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="artwork_image_description">Обложка на албума за %1$s</string>
+    <string name="artwork_unavailable">Няма налична обложка на албума</string>
+    <string name="action_view_artwork">Показване на обложката на цял екран</string>
+    <string name="artwork_show_controls">Показване на контролите за възпроизвеждане</string>
+    <string name="artwork_hide_controls">Скриване на контролите за възпроизвеждане</string>
+    <string name="action_import_folder">Импортиране на папка като плейлисти</string>
+    <string name="service_folder_scanning">Прочитане на MIDI папки…</string>
+    <string name="service_folder_imported">Импортирани MIDI файлове: %1$d. Създадени плейлисти: %2$d.</string>
+    <string name="service_folder_partial">%1$s Пропуснати файлове: %2$d, папки: %3$d и обложки: %4$d.</string>
+    <string name="service_folder_empty">Няма намерени MIDI файлове в тази папка или нейните подпапки.</string>
+    <string name="service_folder_failed">Папката не може да бъде импортирана: %1$s</string>
+    <string name="instrument_lock_title">Заключване на инструмента за всички песни</string>
+    <string name="instrument_lock_description">Използвайте един инструмент за всички мелодични канали, дори когато песните сменят инструментите. Канал 10 запазва ударните си звуци.</string>
+    <string name="instrument_lock_choose">Избор на инструмент</string>
+    <string name="instrument_lock_off">Използване на инструментите от всяка песен</string>
+    <string name="instrument_lock_unlock">Отключване</string>
+    <string name="instrument_lock_search">Търсене на инструменти</string>
+    <string name="instrument_lock_active">Инструментът е заключен</string>
+</resources>

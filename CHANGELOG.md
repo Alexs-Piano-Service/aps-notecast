@@ -4,6 +4,16 @@ All notable changes to APS NoteCast are documented here.
 
 ## Unreleased
 
+## 0.1.15 - 2026-09-20
+
+### Added
+
+- Folder import creates a playlist for each folder containing MIDI files, including subfolders, with filename ordering and progress reporting.
+- Folder cover images follow tracks into playlists and library backups, with a full-screen artwork viewer and playback controls.
+- A persistent instrument lock in Settings and the mixer keeps the same melodic instrument across songs, seeking, and embedded program changes while preserving channel 10 percussion.
+
+## 0.1.14 - 2026-09-20
+
 ### Fixed
 
 - Soloing a piano part now retains folded pedal data from separate pedal-only channels. Explicitly muted channels remain excluded, and pedal sources with notes still follow their own Solo setting.

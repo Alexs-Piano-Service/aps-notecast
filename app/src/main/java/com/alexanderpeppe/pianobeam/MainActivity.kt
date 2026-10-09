@@ -79,6 +79,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.Photo
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -198,6 +199,8 @@ import com.alexanderpeppe.pianobeam.reporting.CrashReportStore
 import com.alexanderpeppe.pianobeam.settings.AppSettingsStore
 import com.alexanderpeppe.pianobeam.service.NoteCastService
 import com.alexanderpeppe.pianobeam.ui.settings.SettingsDialog
+import com.alexanderpeppe.pianobeam.ui.settings.InstrumentLockControl
+import com.alexanderpeppe.pianobeam.ui.AlbumArtworkDialog
 import com.alexanderpeppe.pianobeam.ui.theme.NoteCastTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -530,6 +533,10 @@ private fun NoteCastApp(
     var selectedKind by rememberSaveable { mutableStateOf(SELECTION_FILE) }
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     var showReadingOverlay by remember { mutableStateOf(false) }
+    var showAlbumArtwork by rememberSaveable { mutableStateOf(false) }
+    val artworkFile = remember(state.playback.currentItemId, state.files) {
+        state.playback.currentItemId?.let(service::artworkFileFor)
+    }
     val libraryPaneState = remember(
         state.files,
         state.playlists,
@@ -721,7 +728,9 @@ private fun NoteCastApp(
                 },
                 service = service,
                 settings = settings,
-                onSettingsChange = onSettingsChange
+                onSettingsChange = onSettingsChange,
+                hasArtwork = artworkFile != null,
+                onShowArtwork = { showAlbumArtwork = true }
             )
         }
     ) { innerPadding ->
@@ -785,6 +794,27 @@ private fun NoteCastApp(
                 )
             }
         }
+    }
+
+    if (showAlbumArtwork) {
+        AlbumArtworkDialog(
+            artworkFile = artworkFile,
+            title = state.playback.currentTitle ?: stringResource(R.string.playback_ready),
+            playing = state.playback.isPlaying,
+            canSkip = state.playback.isActive && !state.playback.isPreparing && state.connection.connected,
+            canPlayPause = state.playback.isActive && !state.playback.isPreparing && state.connection.connected,
+            canStop = state.playback.isActive || state.connection.connected,
+            onDismiss = { showAlbumArtwork = false },
+            onPlayPause = {
+                when {
+                    state.playback.isPlaying -> service.pausePlayback()
+                    state.playback.isPaused -> service.resumePlayback()
+                }
+            },
+            onStop = { service.stopPlaybackOrQuietOutputs() },
+            onPrevious = service::skipToPrevious,
+            onNext = service::skipToNext
+        )
     }
 
     if (showBatteryRecommendation) {
@@ -942,6 +972,9 @@ private fun LibraryPane(
 ) {
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         service.importMidiFiles(uris)
+    }
+    val folderImportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) service.importFolder(uri)
     }
     var showPlaylistDialog by rememberSaveable { mutableStateOf(false) }
     var showSelectedPlaylistDialog by rememberSaveable { mutableStateOf(false) }
@@ -1279,6 +1312,8 @@ private fun LibraryPane(
                         fileCount = state.files.size,
                         playlistCount = state.playlists.size,
                         onImport = { importLauncher.launch(midiImportMimeTypes) },
+                        onImportFolder = { folderImportLauncher.launch(null) },
+                        importEnabled = !state.importState.importing,
                         onBrowseKuhmann = { showKuhmannDialog = true },
                         onRecord = { showRecordDialog = true },
                         onCreatePlaylist = { showPlaylistDialog = true },
@@ -1801,11 +1836,14 @@ private fun LibraryHero(
     fileCount: Int,
     playlistCount: Int,
     onImport: () -> Unit,
+    onImportFolder: () -> Unit,
+    importEnabled: Boolean,
     onBrowseKuhmann: () -> Unit,
     onRecord: () -> Unit,
     onCreatePlaylist: () -> Unit,
     onOpenConnection: () -> Unit
 ) {
+    var showImportMenu by remember { mutableStateOf(false) }
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(4.dp),
@@ -1833,7 +1871,28 @@ private fun LibraryHero(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    LibraryActionButton(Icons.Default.UploadFile, if (veryNarrow) stringResource(R.string.action_add) else stringResource(R.string.action_add_midi), onImport, Modifier.weight(1f))
+                    Box(Modifier.weight(1f)) {
+                        LibraryActionButton(
+                            Icons.Default.UploadFile,
+                            if (veryNarrow) stringResource(R.string.action_add) else stringResource(R.string.action_add_midi),
+                            { if (importEnabled) showImportMenu = true },
+                            Modifier.fillMaxWidth()
+                        )
+                        DropdownMenu(expanded = showImportMenu, onDismissRequest = { showImportMenu = false }) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.action_add_midi)) },
+                                leadingIcon = { Icon(Icons.Default.UploadFile, contentDescription = null) },
+                                enabled = importEnabled,
+                                onClick = { showImportMenu = false; onImport() }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.action_import_folder)) },
+                                leadingIcon = { Icon(Icons.Default.FolderOpen, contentDescription = null) },
+                                enabled = importEnabled,
+                                onClick = { showImportMenu = false; onImportFolder() }
+                            )
+                        }
+                    }
                     LibraryActionButton(Icons.Default.Search, if (veryNarrow) stringResource(R.string.action_search) else stringResource(R.string.about_external), onBrowseKuhmann, Modifier.weight(1f))
                     LibraryActionButton(
                         Icons.Default.FiberManualRecord,
@@ -1870,7 +1929,9 @@ private fun ImportProgressCard(importState: ImportUiState) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(stringResource(R.string.library_importing_midi), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     Text(
-                        if (importState.failedItems > 0) {
+                        if (importState.totalItems == 0) {
+                            importState.message
+                        } else if (importState.failedItems > 0) {
                             stringResource(R.string.library_import_progress_failed, importState.processedItems, importState.totalItems, importState.importedFiles, importState.failedItems)
                         } else {
                             stringResource(R.string.library_import_progress, importState.processedItems, importState.totalItems, importState.importedFiles)
@@ -1882,7 +1943,11 @@ private fun ImportProgressCard(importState: ImportUiState) {
                     )
                 }
             }
-            LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+            if (importState.totalItems == 0) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            } else {
+                LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+            }
         }
     }
 }
@@ -3648,7 +3713,9 @@ private fun TransportBar(
     onPlaySelection: () -> Unit,
     service: NoteCastService,
     settings: AppSettings,
-    onSettingsChange: (AppSettings) -> Unit
+    onSettingsChange: (AppSettings) -> Unit,
+    hasArtwork: Boolean,
+    onShowArtwork: () -> Unit
 ) {
     val playback = state.playback
     val selectedTitle = when (selectedKind) {
@@ -3671,7 +3738,7 @@ private fun TransportBar(
                 .padding(horizontal = 12.dp, vertical = 8.dp)
             if (compact) {
                 Column(contentModifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    TransportTitle(playback = playback, selectedTitle = selectedTitle)
+                    TransportTitle(playback = playback, selectedTitle = selectedTitle, hasArtwork = hasArtwork, onShowArtwork = onShowArtwork)
                     PlaybackProgressSlider(
                         playback = playback,
                         onSeek = service::seekPlayback,
@@ -3691,7 +3758,7 @@ private fun TransportBar(
             } else {
                 Row(contentModifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Column(Modifier.weight(1.15f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        TransportTitle(playback = playback, selectedTitle = selectedTitle)
+                        TransportTitle(playback = playback, selectedTitle = selectedTitle, hasArtwork = hasArtwork, onShowArtwork = onShowArtwork)
                         PlaybackProgressSlider(
                             playback = playback,
                             onSeek = service::seekPlayback,
@@ -3775,28 +3842,37 @@ private fun PedalPressDot(modifier: Modifier = Modifier) {
 private fun TransportTitle(
     playback: PlaybackUiState,
     selectedTitle: String?,
+    hasArtwork: Boolean,
+    onShowArtwork: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Column(modifier) {
-        Text(
-            playback.currentTitle ?: selectedTitle ?: stringResource(R.string.playback_select_prompt),
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        Text(
-            when (playback.mode) {
-                PlaybackMode.Preparing -> stringResource(R.string.playback_preparing_track, playback.currentTitle ?: stringResource(R.string.playback_track))
-                PlaybackMode.Playing -> stringResource(R.string.playback_playing_time, playback.progressUs.formatClockTime(), playback.durationUs.formatClockTime())
-                PlaybackMode.Paused -> stringResource(R.string.playback_paused_time, playback.progressUs.formatClockTime(), playback.durationUs.formatClockTime())
-                PlaybackMode.Error -> playback.error ?: stringResource(R.string.playback_error)
-                PlaybackMode.Idle -> stringResource(R.string.playback_ready)
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                playback.currentTitle ?: selectedTitle ?: stringResource(R.string.playback_select_prompt),
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                when (playback.mode) {
+                    PlaybackMode.Preparing -> stringResource(R.string.playback_preparing_track, playback.currentTitle ?: stringResource(R.string.playback_track))
+                    PlaybackMode.Playing -> stringResource(R.string.playback_playing_time, playback.progressUs.formatClockTime(), playback.durationUs.formatClockTime())
+                    PlaybackMode.Paused -> stringResource(R.string.playback_paused_time, playback.progressUs.formatClockTime(), playback.durationUs.formatClockTime())
+                    PlaybackMode.Error -> playback.error ?: stringResource(R.string.playback_error)
+                    PlaybackMode.Idle -> stringResource(R.string.playback_ready)
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (hasArtwork) {
+            IconButton(onClick = onShowArtwork) {
+                Icon(Icons.Default.Photo, contentDescription = stringResource(R.string.action_view_artwork))
+            }
+        }
     }
 }
 
@@ -3958,7 +4034,8 @@ private fun VolumeMixerDialog(
         songChannelAssignments,
         settings.acousticPianoInputChannel,
         settings.foldChannel2IntoPianoChannel,
-        settings.mergeAllInstrumentsToPianoChannel
+        settings.mergeAllInstrumentsToPianoChannel,
+        settings.lockedInstrumentProgram
     ) {
         mixerChannelRows(
             context = context,
@@ -3967,7 +4044,8 @@ private fun VolumeMixerDialog(
             songChannelAssignments = songChannelAssignments,
             acousticPianoInputChannel = settings.acousticPianoInputChannel,
             foldChannel2IntoPianoChannel = settings.foldChannel2IntoPianoChannel,
-            mergeAllInstrumentsToPianoChannel = settings.mergeAllInstrumentsToPianoChannel
+            mergeAllInstrumentsToPianoChannel = settings.mergeAllInstrumentsToPianoChannel,
+            lockedInstrumentProgram = settings.lockedInstrumentProgram
         )
     }
     val sourceChannelsByOutput = remember(rows) {
@@ -4016,6 +4094,9 @@ private fun VolumeMixerDialog(
                         .weight(1f),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    item {
+                        InstrumentLockControl(settings, onSettingsChange)
+                    }
                     item {
                         MixerMainVolumeRow(
                             volumePercent = state.volumePercent,
@@ -4150,6 +4231,8 @@ private fun MixerChannelRow(
     var showInfo by remember { mutableStateOf(false) }
     var showInstrumentMenu by remember { mutableStateOf(false) }
     var showOutputChannelMenu by remember { mutableStateOf(false) }
+    val instrumentLocked = settings.lockedInstrumentProgram != null && row.channel != 10 &&
+        !settings.mergeAllInstrumentsToPianoChannel
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(6.dp),
@@ -4190,7 +4273,7 @@ private fun MixerChannelRow(
                             if (row.hasInstrumentOverride) {
                                 AssistChip(
                                     onClick = {},
-                                    label = { Text(stringResource(R.string.mixer_instrument_override), maxLines = 1) }
+                                    label = { Text(stringResource(if (instrumentLocked) R.string.instrument_lock_active else R.string.mixer_instrument_override), maxLines = 1) }
                                 )
                             }
                             if (row.assignedOutputChannel != null) {
@@ -4228,12 +4311,12 @@ private fun MixerChannelRow(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
                         onClick = { showInstrumentMenu = true },
-                        enabled = currentSongId != null && !settings.mergeAllInstrumentsToPianoChannel,
+                        enabled = currentSongId != null && !settings.mergeAllInstrumentsToPianoChannel && !instrumentLocked,
                         modifier = Modifier.weight(1f)
                     ) {
                         Text(stringResource(R.string.mixer_instrument))
                     }
-                    if (currentSongId != null && row.hasInstrumentOverride) {
+                    if (currentSongId != null && row.hasInstrumentOverride && !instrumentLocked) {
                         IconButton(
                             onClick = {
                                 onSettingsChange(settings.withSongInstrumentOverride(currentSongId, row.channel, null))
@@ -4292,7 +4375,7 @@ private fun MixerChannelRow(
     if (showInfo) {
         MixerChannelInfoDialog(row = row, onDismiss = { showInfo = false })
     }
-    if (showInstrumentMenu && currentSongId != null && !settings.mergeAllInstrumentsToPianoChannel) {
+    if (showInstrumentMenu && currentSongId != null && !settings.mergeAllInstrumentsToPianoChannel && !instrumentLocked) {
         InstrumentPickerDialog(
             row = row,
             onDismiss = { showInstrumentMenu = false },
@@ -4531,14 +4614,18 @@ private fun mixerChannelRows(
     songChannelAssignments: Map<Int, Int>,
     acousticPianoInputChannel: Int,
     foldChannel2IntoPianoChannel: Boolean,
-    mergeAllInstrumentsToPianoChannel: Boolean
+    mergeAllInstrumentsToPianoChannel: Boolean,
+    lockedInstrumentProgram: Int?
 ): List<MixerChannelRowModel> {
     val present = channels
         .filter { it.channel in 1..16 }
         .distinctBy { it.channel }
         .sortedBy { it.channel }
     return present.map { channelInfo ->
-        val overrideProgram = songInstrumentOverrides[channelInfo.channel]
+        val lockedProgram = lockedInstrumentProgram?.takeIf {
+            channelInfo.channel != 10 && !mergeAllInstrumentsToPianoChannel
+        }
+        val overrideProgram = lockedProgram ?: songInstrumentOverrides[channelInfo.channel]
         val sourceProgram = channelInfo.programNumbers.firstOrNull()
         val assignedOutputChannel = songChannelAssignments[channelInfo.channel]
         val outputChannel = MidiChannelRouter.outputChannel(
@@ -4583,7 +4670,8 @@ private fun mixerChannelRows(
                 overrideProgram ?: sourceProgram ?: GeneralMidi.defaultProgramForChannel(channelInfo.channel)
             },
             hasInstrumentOverride = overrideProgram != null,
-            infoLines = channelInfo.infoLines(context, overrideProgram) +
+            infoLines = channelInfo.infoLines(context, songInstrumentOverrides[channelInfo.channel]) +
+                listOfNotNull(lockedProgram?.let { context.getString(R.string.instrument_lock_active) to GeneralMidi.programLabel(it) }) +
                 (context.getString(R.string.mixer_output_channel) to outputChannel.toString())
         )
     }

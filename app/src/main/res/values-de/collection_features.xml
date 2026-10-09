@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="artwork_image_description">Albumcover für %1$s</string>
+    <string name="artwork_unavailable">Kein Albumcover verfügbar</string>
+    <string name="action_view_artwork">Albumcover im Vollbild anzeigen</string>
+    <string name="artwork_show_controls">Wiedergabesteuerung anzeigen</string>
+    <string name="artwork_hide_controls">Wiedergabesteuerung ausblenden</string>
+    <string name="action_import_folder">Ordner als Wiedergabelisten importieren</string>
+    <string name="service_folder_scanning">MIDI-Ordner werden gelesen…</string>
+    <string name="service_folder_imported">Importierte MIDI-Dateien: %1$d. Erstellte Wiedergabelisten: %2$d.</string>
+    <string name="service_folder_partial">%1$s Übersprungene Dateien: %2$d, Ordner: %3$d und Coverbilder: %4$d.</string>
+    <string name="service_folder_empty">In diesem Ordner und seinen Unterordnern wurden keine MIDI-Dateien gefunden.</string>
+    <string name="service_folder_failed">Ordner konnte nicht importiert werden: %1$s</string>
+    <string name="instrument_lock_title">Instrument für alle Titel beibehalten</string>
+    <string name="instrument_lock_description">Ein Instrument für alle Melodiekanäle verwenden, auch wenn Titel das Instrument wechseln. Kanal 10 behält seine Schlagzeugklänge bei.</string>
+    <string name="instrument_lock_choose">Instrument auswählen</string>
+    <string name="instrument_lock_off">Instrumente des jeweiligen Titels verwenden</string>
+    <string name="instrument_lock_unlock">Freigeben</string>
+    <string name="instrument_lock_search">Instrumente suchen</string>
+    <string name="instrument_lock_active">Instrument festgelegt</string>
+</resources>

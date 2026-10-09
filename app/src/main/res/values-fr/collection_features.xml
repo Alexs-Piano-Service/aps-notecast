@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="artwork_image_description">Pochette pour %1$s</string>
+    <string name="artwork_unavailable">Aucune pochette disponible</string>
+    <string name="action_view_artwork">Afficher la pochette en plein écran</string>
+    <string name="artwork_show_controls">Afficher les commandes de lecture</string>
+    <string name="artwork_hide_controls">Masquer les commandes de lecture</string>
+    <string name="action_import_folder">Importer un dossier en listes de lecture</string>
+    <string name="service_folder_scanning">Lecture des dossiers MIDI…</string>
+    <string name="service_folder_imported">%1$d fichiers MIDI importés dans %2$d listes de lecture.</string>
+    <string name="service_folder_partial">%1$s Éléments ignorés : %2$d fichiers, %3$d dossiers et %4$d pochettes.</string>
+    <string name="service_folder_empty">Aucun fichier MIDI trouvé dans ce dossier ou ses sous-dossiers.</string>
+    <string name="service_folder_failed">Impossible d\'importer le dossier : %1$s</string>
+    <string name="instrument_lock_title">Verrouiller l\'instrument pour tous les morceaux</string>
+    <string name="instrument_lock_description">Utiliser un seul instrument pour tous les canaux mélodiques, même lorsque les morceaux changent d\'instrument. Le canal 10 conserve ses sons de percussion.</string>
+    <string name="instrument_lock_choose">Choisir un instrument</string>
+    <string name="instrument_lock_off">Utiliser les instruments de chaque morceau</string>
+    <string name="instrument_lock_unlock">Déverrouiller</string>
+    <string name="instrument_lock_search">Rechercher des instruments</string>
+    <string name="instrument_lock_active">Instrument verrouillé</string>
+</resources>

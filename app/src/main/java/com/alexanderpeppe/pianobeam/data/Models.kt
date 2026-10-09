@@ -12,7 +12,8 @@ data class MidiLibraryItem(
     val storedFileName: String,
     val durationUs: Long,
     val importedAtMs: Long,
-    val notes: String = ""
+    val notes: String = "",
+    val artworkFileName: String? = null
 )
 
 data class MidiPlaylist(

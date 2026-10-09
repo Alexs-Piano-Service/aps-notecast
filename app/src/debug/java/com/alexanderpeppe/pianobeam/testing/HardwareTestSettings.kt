@@ -9,7 +9,7 @@ internal object HardwareTestSettings {
     val fields = setOf(
         "playbackAdvanceMode", "repeatMode", "shufflePlaylistsByDefault", "volumeControlMode",
         "pedalOutputMode", "pedalValueMode", "foldChannel2IntoPianoChannel", "foldPedalsIntoPianoChannel",
-        "acousticPianoInputChannel", "mergeAllInstrumentsToPianoChannel", "velocityScalingEnabled",
+        "acousticPianoInputChannel", "mergeAllInstrumentsToPianoChannel", "lockedInstrumentProgram", "velocityScalingEnabled",
         "minimumNoteVelocity", "tempoPercent", "transposeSemitones", "excludeDrumChannelFromTranspose",
         "channelControls", "songInstrumentOverrides", "songChannelAssignments"
     )
@@ -39,6 +39,8 @@ internal object HardwareTestSettings {
                 "foldPedalsIntoPianoChannel" -> result.copy(foldPedalsIntoPianoChannel = patch.boolean(key))
                 "acousticPianoInputChannel" -> result.copy(acousticPianoInputChannel = patch.int(key, 1..16))
                 "mergeAllInstrumentsToPianoChannel" -> result.copy(mergeAllInstrumentsToPianoChannel = patch.boolean(key))
+                "lockedInstrumentProgram" -> result.copy(lockedInstrumentProgram =
+                    if (patch.isNull(key)) null else patch.int(key, 0..127))
                 "velocityScalingEnabled" -> result.copy(velocityScalingEnabled = patch.boolean(key))
                 "minimumNoteVelocity" -> result.copy(minimumNoteVelocity = patch.int(key, 1..127))
                 "tempoPercent" -> result.copy(tempoPercent = patch.int(key, 50..150))
@@ -70,6 +72,7 @@ internal object HardwareTestSettings {
             .put("foldPedalsIntoPianoChannel", foldPedalsIntoPianoChannel)
             .put("acousticPianoInputChannel", acousticPianoInputChannel)
             .put("mergeAllInstrumentsToPianoChannel", mergeAllInstrumentsToPianoChannel)
+            .put("lockedInstrumentProgram", lockedInstrumentProgram ?: JSONObject.NULL)
             .put("velocityScalingEnabled", velocityScalingEnabled)
             .put("minimumNoteVelocity", minimumNoteVelocity)
             .put("tempoPercent", tempoPercent).put("transposeSemitones", transposeSemitones)

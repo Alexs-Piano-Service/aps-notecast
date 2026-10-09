@@ -31,8 +31,9 @@
 - **Connect over Bluetooth or USB.** Use one device picker for compatible Bluetooth LE MIDI adapters and USB MIDI devices exposed through Android's MIDI API. Save preferred adapters and reconnect quickly.
 - **Play MIDI with confidence.** Play individual files or complete playlists with seek, shuffle, repeat, previous/next, tempo, transpose, and volume controls. Playback can continue through Android's foreground media service and lock-screen controls.
 - **Record incoming MIDI.** Capture a performance as a Standard MIDI File with an optional visual count-in, leading-silence trim, and save-to-playlist destination.
-- **Organize a local library.** Import MIDI or ZIP files, search by title, build playlists, reorder tracks, export or share individual MIDI files, and back up or restore the library.
-- **Shape every performance.** Adjust per-channel volume, mute, solo, instruments, piano-channel routing, and song-specific output-channel assignments.
+- **Organize a local library.** Import MIDI or ZIP files, or import a folder tree to create one playlist for each folder containing MIDI files. Search by title, reorder tracks, export or share individual MIDI files, and back up or restore the library.
+- **See your album artwork.** Folder imports copy cover images alongside the music. Open the artwork from the playback bar for a full-screen view that follows the current track.
+- **Shape every performance.** Adjust per-channel volume, mute, solo, instruments, piano-channel routing, and song-specific output-channel assignments. Lock one instrument across songs while retaining channel 10 percussion.
 - **Stop cleanly.** A second tap on Stop sends pedal-off, all-sound-off, reset-controller, and all-notes-off messages across all 16 MIDI channels.
 
 APS NoteCast has no subscriptions, in-app purchases, advertising, analytics, or paid music catalog.
@@ -84,6 +85,14 @@ For setup details, saved adapters, reconnect behavior, and troubleshooting, see 
 Android phone → Bluetooth LE MIDI → compatible adapter → DIN MIDI → player piano
 Android phone → USB MIDI → compatible receiver or adapter
 ```
+
+## Folder playlists, artwork, and instrument lock
+
+Choose **Add MIDI → Import folder as playlists**, then select your collection folder in Android’s folder picker. NoteCast imports `.mid` and `.midi` files from the selected folder and its subfolders, creating a playlist for each folder that contains MIDI files. Tracks are ordered by filename, and playlist names include the folder path. Files are copied into the library; importing again creates new copies rather than syncing the source folders.
+
+Place JPG, JPEG, PNG, or WebP artwork in each music folder before importing. NoteCast prefers images named `cover`, `folder`, `album`, or `front`, then other image filenames. Each track keeps its own folder’s artwork, including when added to another playlist. Artwork is included in library backups. Tap the image button beside the current track to open the full-screen viewer; tap the image to hide or show playback controls.
+
+In **Settings → Playback** or the **mixer**, use **Lock instrument across songs → Choose instrument**. The selected instrument applies to melodic channels across songs, seeks, and app restarts. **Unlock** restores each song’s instruments and saved overrides. Channel 10 retains its percussion behavior. Choosing a lock disables “Merge all instruments” because that mode explicitly forces Acoustic Grand Piano; enabling merge again clears the lock.
 
 ## Compatibility
 

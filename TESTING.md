@@ -1,5 +1,17 @@
 # APS NoteCast field test notes
 
+## Folder playlists, album artwork, and instrument lock
+
+Device check (2026-09-20): Pixel 6 Pro, Android 17, separate `com.alexanderpeppe.notecast.hardware` build. Verified folder picker/import, distinct folder playlist names, full-screen covers in portrait and landscape, tap-to-hide controls, next-track cover changes across folders, pause/Stop, and instrument search with the keyboard open. Confirmed the mixer shows the chosen Violin lock on both melodic channels. These visual checks used MIDI fixtures with program events and no notes; they do not verify audible instrument output. Screenshots are generated under `build/visual-checks/`.
+
+Automated unit tests cover folder grouping, artwork persistence and backup compatibility, bounded artwork decoding, and instrument-lock settings and MIDI output. Run `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` before the device checks below.
+
+1. Create a test folder with MIDI files, an empty subfolder, two album subfolders, and different `cover.jpg` / `folder.png` images. Include uppercase extensions, an invalid MIDI file, and a corrupt image. Use **Add MIDI → Import folder as playlists**. Check that each folder with valid MIDI gets one playlist in filename order and skipped files are reported. Cancel the picker and verify nothing changes.
+2. Play an imported playlist and open artwork from the playback bar. Verify portrait/landscape display, hidden system bars, tap-to-toggle controls, pause/resume, previous/next, Stop, and Back/Close. Combine tracks from different folders into a playlist and confirm artwork follows the current track, including a track without artwork.
+3. Restart the app, then back up and restore the test library. Verify playlists and images survive. Restore a backup created before artwork support and verify playback remains available. Delete one of several tracks sharing artwork and confirm the remaining tracks retain their cover.
+4. Lock a melodic instrument in Settings or the mixer. Play files with different programs and bank changes, including one without any program events. Verify the selected sound survives seek, pause/resume, next/previous, and restart. Check channel 10 percussion with a MIDI monitor and a receiver. Unlock and verify original programs and per-song overrides return.
+5. While notes are sounding, change the lock and verify releases remain clean. Enable **Merge all instruments** and verify it clears the lock and uses Acoustic Grand Piano; choosing a lock again disables merge mode.
+
 ## On-demand Disklavier suite
 
 With the isolated NoteCast Hardware Test build on an ADB-connected Android device

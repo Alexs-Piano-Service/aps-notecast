@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="artwork_image_description">Portada del álbum de %1$s</string>
+    <string name="artwork_unavailable">No hay portada disponible</string>
+    <string name="action_view_artwork">Mostrar portada a pantalla completa</string>
+    <string name="artwork_show_controls">Mostrar controles de reproducción</string>
+    <string name="artwork_hide_controls">Ocultar controles de reproducción</string>
+    <string name="action_import_folder">Importar carpeta como listas de reproducción</string>
+    <string name="service_folder_scanning">Leyendo carpetas MIDI…</string>
+    <string name="service_folder_imported">Se importaron %1$d archivos MIDI en %2$d listas de reproducción.</string>
+    <string name="service_folder_partial">%1$s Se omitieron %2$d archivos, %3$d carpetas y %4$d portadas.</string>
+    <string name="service_folder_empty">No se encontraron archivos MIDI en esta carpeta ni en sus subcarpetas.</string>
+    <string name="service_folder_failed">No se pudo importar la carpeta: %1$s</string>
+    <string name="instrument_lock_title">Mantener el instrumento entre canciones</string>
+    <string name="instrument_lock_description">Usa un solo instrumento en todos los canales melódicos, aunque las canciones cambien de instrumento. El canal 10 conserva sus sonidos de percusión.</string>
+    <string name="instrument_lock_choose">Elegir instrumento</string>
+    <string name="instrument_lock_off">Usar los instrumentos de cada canción</string>
+    <string name="instrument_lock_unlock">Desbloquear</string>
+    <string name="instrument_lock_search">Buscar instrumentos</string>
+    <string name="instrument_lock_active">Instrumento bloqueado</string>
+</resources>

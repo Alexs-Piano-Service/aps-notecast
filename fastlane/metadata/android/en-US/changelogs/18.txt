@@ -1,0 +1,1 @@
+Create playlists by importing MIDI folders and subfolders. View folder album artwork full screen during playback, with covers included in library backups. Lock one melodic instrument across songs while preserving percussion. Includes localized controls and improved folder playlist names.

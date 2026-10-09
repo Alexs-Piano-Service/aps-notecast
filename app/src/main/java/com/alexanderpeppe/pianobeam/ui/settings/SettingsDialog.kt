@@ -106,6 +106,8 @@ fun SettingsDialog(
 
                 item {
                     SettingSection(stringResource(R.string.settings_playback)) {
+                        InstrumentLockControl(settings, onSettingsChange)
+                        CompactDivider()
                         RadioRow(stringResource(R.string.settings_play_next), stringResource(R.string.settings_play_next_subtitle), settings.playbackAdvanceMode == PlaybackAdvanceMode.AutoPlayNext) {
                             onSettingsChange(settings.copy(playbackAdvanceMode = PlaybackAdvanceMode.AutoPlayNext))
                         }
@@ -190,7 +192,10 @@ fun SettingsDialog(
                             ),
                             checked = settings.mergeAllInstrumentsToPianoChannel,
                             onCheckedChange = {
-                                onSettingsChange(settings.copy(mergeAllInstrumentsToPianoChannel = it))
+                                onSettingsChange(settings.copy(
+                                    mergeAllInstrumentsToPianoChannel = it,
+                                    lockedInstrumentProgram = if (it) null else settings.lockedInstrumentProgram
+                                ))
                             }
                         )
                         SwitchRow(

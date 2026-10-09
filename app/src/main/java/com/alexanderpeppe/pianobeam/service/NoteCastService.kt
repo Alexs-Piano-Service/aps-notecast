@@ -78,6 +78,7 @@ import com.alexanderpeppe.pianobeam.data.channelAssignmentSignatureForSong
 import com.alexanderpeppe.pianobeam.data.channelAssignmentsForSong
 import com.alexanderpeppe.pianobeam.data.formatClockTime
 import com.alexanderpeppe.pianobeam.data.instrumentOverrideSignatureForSong
+import com.alexanderpeppe.pianobeam.data.effectiveInstrumentOverrideForSong
 import com.alexanderpeppe.pianobeam.data.instrumentOverridesForSong
 import com.alexanderpeppe.pianobeam.midi.GeneralMidi
 import com.alexanderpeppe.pianobeam.midi.MidiChannelRouter
@@ -707,6 +708,7 @@ class NoteCastService : Service() {
         val activeSongId = _state.value.playback.currentItemId
         val instrumentOverridesChanged = activeSongId != null &&
             previousSettings.instrumentOverridesForSong(activeSongId) != settings.instrumentOverridesForSong(activeSongId)
+        val instrumentLockChanged = previousSettings.lockedInstrumentProgram != settings.lockedInstrumentProgram
         val channelAssignmentsChanged = activeSongId != null &&
             previousSettings.channelAssignmentsForSong(activeSongId) != settings.channelAssignmentsForSong(activeSongId)
         val routingBehaviorChanged =
@@ -714,7 +716,8 @@ class NoteCastService : Service() {
                 previousSettings.mergeAllInstrumentsToPianoChannel != settings.mergeAllInstrumentsToPianoChannel ||
                 previousSettings.foldChannel2IntoPianoChannel != settings.foldChannel2IntoPianoChannel ||
                 previousSettings.foldPedalsIntoPianoChannel != settings.foldPedalsIntoPianoChannel
-        val playbackRoutingChanged = routingBehaviorChanged || channelAssignmentsChanged || instrumentOverridesChanged
+        val playbackRoutingChanged = routingBehaviorChanged || channelAssignmentsChanged || instrumentOverridesChanged ||
+            instrumentLockChanged
         val pedalPlaybackChanged =
             playbackRoutingChanged || muteSoloChanged || pedalOutputChanged || pedalValueChanged
         if (muteSoloChanged || pedalOutputChanged || pedalValueChanged) {
@@ -931,7 +934,7 @@ class NoteCastService : Service() {
     }
 
     fun importMidiFiles(uris: List<android.net.Uri>) {
-        if (uris.isEmpty()) return
+        if (uris.isEmpty() || _state.value.importState.importing) return
         val totalItems = uris.size
         val startMessage = text(R.string.service_import_selected_items, totalItems)
         AppEventLog.append(startMessage)
@@ -1049,6 +1052,70 @@ class NoteCastService : Service() {
                             )
                         )
                     }
+                }
+            }
+        }
+    }
+
+    fun artworkFileFor(itemId: String): File? =
+        _state.value.files.firstOrNull { it.id == itemId }?.let(repository::artworkFileFor)
+
+    fun importFolder(uri: android.net.Uri) {
+        if (_state.value.importState.importing) return
+        val startMessage = text(R.string.service_folder_scanning)
+        _state.update {
+            it.copy(importState = ImportUiState(importing = true, message = startMessage), lastMessage = startMessage)
+        }
+        serviceScope.launch(libraryDispatcher) {
+            var lastProgressPostMs = 0L
+            val result = runCatching {
+                repository.importFolder(uri) { progress ->
+                    val now = SystemClock.elapsedRealtime()
+                    if (progress.processedItems == progress.totalItems || now - lastProgressPostMs >= 250L) {
+                        lastProgressPostMs = now
+                        val message = text(R.string.service_import_progress_short, progress.processedItems, progress.totalItems)
+                        mainHandler.post {
+                            _state.update {
+                                it.copy(importState = ImportUiState(
+                                    importing = true,
+                                    processedItems = progress.processedItems,
+                                    totalItems = progress.totalItems,
+                                    importedFiles = progress.importedFiles,
+                                    failedItems = progress.failedItems,
+                                    message = message
+                                ), lastMessage = message)
+                            }
+                        }
+                    }
+                }
+            }
+            result.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+            val prepared = result.getOrNull()?.snapshot?.let { prepareLibrarySnapshot(it) }
+            withContext(Dispatchers.Main) {
+                result.onSuccess { imported ->
+                    val summary = if (imported.importedItems.isEmpty() && imported.failedItems == 0 && imported.failedFolders == 0) {
+                        text(R.string.service_folder_empty)
+                    } else {
+                        text(R.string.service_folder_imported, imported.importedItems.size, imported.createdPlaylists.size)
+                    }
+                    val message = if (imported.failedItems + imported.failedFolders + imported.failedArtwork > 0) {
+                        text(R.string.service_folder_partial, summary, imported.failedItems, imported.failedFolders, imported.failedArtwork)
+                    } else summary
+                    publishLibrary(requireNotNull(prepared), message)
+                    _state.update {
+                        it.copy(importState = ImportUiState(
+                            processedItems = imported.importedItems.size + imported.failedItems,
+                            totalItems = imported.importedItems.size + imported.failedItems,
+                            importedFiles = imported.importedItems.size,
+                            failedItems = imported.failedItems,
+                            message = message
+                        ))
+                    }
+                    AppEventLog.append(message)
+                }.onFailure { error ->
+                    val message = text(R.string.service_folder_failed, error.message ?: text(R.string.service_import_failure_fallback))
+                    _state.update { it.copy(importState = ImportUiState(failedItems = 1, message = message), lastMessage = message) }
+                    AppEventLog.append(message)
                 }
             }
         }
@@ -2225,9 +2292,30 @@ class NoteCastService : Service() {
             runCatching { openedDevice.close() }
             return
         }
-        logEvent("Opened MIDI device name=$name connectionId=$connectionId info=${midiDeviceDebugSummary(openedDevice.info)}")
+        // A Bluetooth MIDI open callback can arrive without device metadata.
+        val info: MidiDeviceInfo? = openedDevice.info
+        if (info == null) {
+            logEvent("MIDI device $name opened without device metadata connectionId=$connectionId")
+            runCatching { openedDevice.close() }
+            if (isCurrentConnectionAttempt(generation, connectionId)) {
+                val baseMessage = text(R.string.service_could_not_open_midi, name)
+                val message = if (isBluetoothMidiConnection(connectionId, null)) {
+                    bluetoothConnectionFailureMessage(connectionId, null, baseMessage)
+                } else {
+                    baseMessage
+                }
+                _state.update {
+                    it.copy(
+                        connection = rememberedConnection(message = message),
+                        lastMessage = text(R.string.service_connection_failed)
+                    )
+                }
+            }
+            return
+        }
+        logEvent("Opened MIDI device name=$name connectionId=$connectionId info=${midiDeviceDebugSummary(info)}")
         val inputPort = runCatching {
-            val inputPortInfo = openedDevice.info.ports.firstOrNull { it.type == MidiDeviceInfo.PortInfo.TYPE_INPUT }
+            val inputPortInfo = info.ports.firstOrNull { it.type == MidiDeviceInfo.PortInfo.TYPE_INPUT }
             val portNumber = inputPortInfo?.portNumber ?: 0
             openedDevice.openInputPort(portNumber)
         }.getOrNull()
@@ -2235,10 +2323,10 @@ class NoteCastService : Service() {
             logEvent("MIDI device $name opened without an available input port.")
             runCatching { openedDevice.close() }
             if (isCurrentConnectionAttempt(generation, connectionId)) {
-                val message = if (isBluetoothMidiConnection(connectionId, openedDevice.info)) {
+                val message = if (isBluetoothMidiConnection(connectionId, info)) {
                     bluetoothConnectionFailureMessage(
                         connectionId = connectionId,
-                        info = openedDevice.info,
+                        info = info,
                         baseMessage = text(R.string.service_opened_no_input_port, name)
                     )
                 } else {
@@ -2254,7 +2342,7 @@ class NoteCastService : Service() {
             return
         }
         val outputPort = runCatching {
-            val outputPortInfo = openedDevice.info.ports.firstOrNull { it.type == MidiDeviceInfo.PortInfo.TYPE_OUTPUT }
+            val outputPortInfo = info.ports.firstOrNull { it.type == MidiDeviceInfo.PortInfo.TYPE_OUTPUT }
             outputPortInfo?.let { openedDevice.openOutputPort(it.portNumber) }
         }.getOrNull()
         if (!isCurrentConnectionAttempt(generation, connectionId)) {
@@ -2266,7 +2354,7 @@ class NoteCastService : Service() {
         midiDevice = openedDevice
         midiInputPort = inputPort
         midiOutputPort = outputPort
-        connectedMidiDeviceInfo = openedDevice.info
+        connectedMidiDeviceInfo = info
         logEvent("MIDI ports for $name: input=open output=${if (outputPort == null) "unavailable" else "open"}")
         connectionVerificationJob?.cancel()
         connectionVerificationJob = null
@@ -2283,7 +2371,7 @@ class NoteCastService : Service() {
             scheduleInitialConnectionVerification(name, connectionId, generation)
             return
         }
-        if (isBluetoothMidiConnection(connectionId, openedDevice.info)) {
+        if (isBluetoothMidiConnection(connectionId, info)) {
             _state.update {
                 it.copy(
                     connection = it.connection.copy(
@@ -3663,12 +3751,6 @@ class NoteCastService : Service() {
     private fun scaleForTempo(timeUs: Long, tempoPercent: Int): Long =
         ((timeUs.coerceAtLeast(0L) * 100L) / tempoPercent.coerceIn(50, 150)).coerceAtLeast(0L)
 
-    private fun Map<Int, Int>.cleanInstrumentOverrides(): Map<Int, Int> =
-        entries
-            .filter { (channel, program) -> channel in 1..16 && program in 0..127 }
-            .associate { (channel, program) -> channel to program }
-            .toSortedMap()
-
     private fun ByteArray.firstStatusIsChannelMessage(): Boolean {
         val status = firstOrNull()?.toInt()?.and(0xFF) ?: return false
         return status in 0x80..0xEF
@@ -3739,7 +3821,9 @@ class NoteCastService : Service() {
         if (status !in 0x80..0xEF) return data
         val encodedChannel = (status and 0x0F) + 1
         val sourceChannel = message.sourceChannel?.takeIf { it in 1..16 } ?: encodedChannel
-        val instrumentOverride = appSettings.instrumentOverridesForSong(_state.value.playback.currentItemId)[sourceChannel]
+        val instrumentOverride = appSettings.effectiveInstrumentOverrideForSong(
+            _state.value.playback.currentItemId, sourceChannel
+        )
         val control = appSettings.channelControls.channelControl(sourceChannel)
         val soloActive = appSettings.channelControls.any { it.solo }
         val outputChannel = if (message.destinationResolved) {
@@ -3825,7 +3909,7 @@ class NoteCastService : Service() {
         MidiChannelRouter.outputChannel(
             sourceChannel = sourceChannel,
             channelInfo = _state.value.playbackChannels.firstOrNull { it.channel == sourceChannel },
-            instrumentOverrideProgram = settings.instrumentOverridesForSong(songId)[sourceChannel],
+            instrumentOverrideProgram = settings.effectiveInstrumentOverrideForSong(songId, sourceChannel),
             explicitAssignments = settings.channelAssignmentsForSong(songId),
             acousticPianoInputChannel = settings.acousticPianoInputChannel,
             foldChannel2IntoPianoChannel = settings.foldChannel2IntoPianoChannel,
@@ -3848,14 +3932,13 @@ class NoteCastService : Service() {
         settings: AppSettings,
         songId: String?
     ): List<Int> {
-        val instrumentOverrides = settings.instrumentOverridesForSong(songId)
         val channelAssignments = settings.channelAssignmentsForSong(songId)
         return _state.value.playbackChannels
             .filter { channelInfo ->
                 MidiChannelRouter.isLikelyPianoSource(
                     sourceChannel = channelInfo.channel,
                     channelInfo = channelInfo,
-                    instrumentOverrideProgram = instrumentOverrides[channelInfo.channel],
+                    instrumentOverrideProgram = settings.effectiveInstrumentOverrideForSong(songId, channelInfo.channel),
                     explicitAssignments = channelAssignments,
                     acousticPianoInputChannel = settings.acousticPianoInputChannel,
                     mergeAllInstrumentsToPianoChannel = settings.mergeAllInstrumentsToPianoChannel
@@ -6211,11 +6294,11 @@ class NoteCastService : Service() {
             return
         }
 
-        val overrides = settings.instrumentOverridesForSong(songId).cleanInstrumentOverrides()
         sourceChannels.forEach { sourceChannel ->
             val outputChannel = outputChannelForCurrentPlayback(sourceChannel, settings, songId)
             val sourceState = sourceStates[sourceChannel] ?: MidiPlaybackState.Channel()
-            sourceState.programMessages(outputChannel, overrides[sourceChannel]).forEach { data ->
+            val overrideProgram = settings.effectiveInstrumentOverrideForSong(songId, sourceChannel)
+            sourceState.programMessages(outputChannel, overrideProgram).forEach { data ->
                 sendMidiMessage(port, data, timestampNs)
             }
             if (settings.volumeControlMode == VolumeControlMode.LegacyVolumeScaling) {

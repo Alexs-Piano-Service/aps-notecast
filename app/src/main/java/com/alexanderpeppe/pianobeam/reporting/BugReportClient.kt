@@ -213,6 +213,7 @@ object BugReportClient {
                     put("fold_pedals_into_piano_channel", settings.foldPedalsIntoPianoChannel)
                     put("acoustic_piano_input_channel", settings.acousticPianoInputChannel)
                     put("merge_all_instruments_to_piano_channel", settings.mergeAllInstrumentsToPianoChannel)
+                    put("locked_instrument_program", settings.lockedInstrumentProgram ?: JSONObject.NULL)
                     put("velocity_scaling_enabled", settings.velocityScalingEnabled)
                     put("minimum_note_velocity", settings.minimumNoteVelocity)
                     put("tempo_percent", settings.tempoPercent)

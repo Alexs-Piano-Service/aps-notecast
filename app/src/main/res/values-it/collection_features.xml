@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="artwork_image_description">Copertina per %1$s</string>
+    <string name="artwork_unavailable">Nessuna copertina disponibile</string>
+    <string name="action_view_artwork">Mostra la copertina a schermo intero</string>
+    <string name="artwork_show_controls">Mostra i controlli di riproduzione</string>
+    <string name="artwork_hide_controls">Nascondi i controlli di riproduzione</string>
+    <string name="action_import_folder">Importa cartella come playlist</string>
+    <string name="service_folder_scanning">Lettura delle cartelle MIDI…</string>
+    <string name="service_folder_imported">Importati %1$d file MIDI in %2$d playlist.</string>
+    <string name="service_folder_partial">%1$s Ignorati %2$d file, %3$d cartelle e %4$d immagini di copertina.</string>
+    <string name="service_folder_empty">Nessun file MIDI trovato in questa cartella o nelle relative sottocartelle.</string>
+    <string name="service_folder_failed">Impossibile importare la cartella: %1$s</string>
+    <string name="instrument_lock_title">Blocca lo strumento per tutti i brani</string>
+    <string name="instrument_lock_description">Usa un solo strumento per tutti i canali melodici, anche quando i brani cambiano strumento. Il canale 10 mantiene i suoni di percussione.</string>
+    <string name="instrument_lock_choose">Scegli strumento</string>
+    <string name="instrument_lock_off">Usa gli strumenti di ogni brano</string>
+    <string name="instrument_lock_unlock">Sblocca</string>
+    <string name="instrument_lock_search">Cerca strumenti</string>
+    <string name="instrument_lock_active">Strumento bloccato</string>
+</resources>

@@ -105,6 +105,7 @@ data class AppSettings(
     val foldPedalsIntoPianoChannel: Boolean = true,
     val acousticPianoInputChannel: Int = 1,
     val mergeAllInstrumentsToPianoChannel: Boolean = false,
+    val lockedInstrumentProgram: Int? = null,
     val velocityScalingEnabled: Boolean = true,
     val minimumNoteVelocity: Int = 32,
     val tempoPercent: Int = 100,
@@ -129,6 +130,15 @@ fun AppSettings.instrumentOverridesForSong(songId: String?): Map<Int, Int> =
         ?.takeIf { it.isNotBlank() }
         ?.let { id -> songInstrumentOverrides.firstOrNull { it.songId == id }?.channelPrograms }
         .orEmpty()
+
+/** A global melodic voice takes precedence over per-song choices without changing drum kits. */
+fun AppSettings.effectiveInstrumentOverrideForSong(songId: String?, channel: Int): Int? {
+    if (channel !in 1..16) return null
+    if (!mergeAllInstrumentsToPianoChannel && channel != 10) {
+        lockedInstrumentProgram?.takeIf { it in 0..127 }?.let { return it }
+    }
+    return instrumentOverridesForSong(songId)[channel]?.takeIf { it in 0..127 }
+}
 
 fun AppSettings.instrumentOverrideSignatureForSong(songId: String?): String =
     instrumentOverridesForSong(songId)

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="action_import_folder">Import folder as playlists</string>
+    <string name="service_folder_scanning">Reading MIDI folders…</string>
+    <string name="service_folder_imported">Imported %1$d MIDI files into %2$d playlists.</string>
+    <string name="service_folder_partial">%1$s Skipped %2$d files, %3$d folders, and %4$d cover images.</string>
+    <string name="service_folder_empty">No MIDI files found in this folder or its subfolders.</string>
+    <string name="service_folder_failed">Could not import folder: %1$s</string>
+    <string name="instrument_lock_title">Lock instrument across songs</string>
+    <string name="instrument_lock_description">Use one instrument for all melodic channels, even when songs change instruments. Channel 10 keeps its percussion sounds.</string>
+    <string name="instrument_lock_choose">Choose instrument</string>
+    <string name="instrument_lock_off">Use each song’s instruments</string>
+    <string name="instrument_lock_unlock">Unlock</string>
+    <string name="instrument_lock_search">Search instruments</string>
+    <string name="instrument_lock_active">Instrument locked</string>
+</resources>
