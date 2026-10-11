@@ -4,6 +4,11 @@ All notable changes to APS NoteCast are documented here.
 
 ## Unreleased
 
+### Changed
+
+- Release builds now shrink unused resources alongside R8 code optimization, using Android Gradle Plugin 9.0.1 and Gradle 9.1.0.
+- Migrated to AGP's built-in Kotlin support while retaining Kotlin and Compose compiler 2.3.21; release scripts now always use the repository's Gradle wrapper.
+
 ## 0.1.15 - 2026-09-20
 
 ### Added

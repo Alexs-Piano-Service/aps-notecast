@@ -2,9 +2,11 @@
 
 ## Requirements
 
-- Android Studio or Android SDK 36
+- Android SDK 36 and SDK Build Tools 36.0.0 (installed directly or through Android Studio)
 - JDK 17
 - An Android device or emulator running Android 8.0 or newer
+
+The project uses Android Gradle Plugin 9.0.1, the checked-in Gradle 9.1.0 wrapper, and AGP's built-in Kotlin support with Kotlin and the Compose compiler pinned to 2.3.21. Use the repository wrapper for all builds so the Gradle version stays compatible with the Android plugin. If importing into Android Studio, use a version that supports AGP 9.0.
 
 Build, test, and lint from the repository root:
 
@@ -20,6 +22,20 @@ adb shell am start -n com.alexanderpeppe.notecast/com.alexanderpeppe.pianobeam.M
 ```
 
 Use a physical Android device for Bluetooth LE MIDI, USB MIDI, foreground media controls, and real disconnect testing.
+
+## Release optimization checks
+
+Release builds enable R8 code optimization and resource shrinking. AGP 9 uses optimized resource shrinking to analyze code and resource references together. Debug and hardware-test builds remain unminified for development and automated tests.
+
+Build the optimized release artifacts without signing credentials:
+
+```bash
+./gradlew :app:assembleRelease :app:bundleRelease
+```
+
+The unsigned APK is written to `app/build/outputs/apk/release/app-release-unsigned.apk` and the unsigned App Bundle to `app/build/outputs/bundle/release/app-release.aab`.
+
+Before distributing a signed release, smoke-test that release on a test device using [TESTING.md](../TESTING.md). Check startup and bundled demo files, localized labels and artwork, file import/export, foreground notification controls, and MIDI playback/recording. Debug unit tests do not exercise the optimized release artifact.
 
 ## Signed release bundle
 

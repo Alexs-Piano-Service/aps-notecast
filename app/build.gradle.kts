@@ -1,8 +1,8 @@
+import com.android.build.api.variant.HostTestBuilder
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
@@ -45,6 +45,7 @@ android {
         }
         release {
             isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -53,11 +54,11 @@ android {
     }
 
     sourceSets.getByName("hardwareTest") {
-        java.srcDir("src/debug/java")
+        kotlin.directories += "src/debug/java"
     }
 
     sourceSets.getByName("testHardwareTest") {
-        java.srcDir("src/testDebug/java")
+        kotlin.directories += "src/testDebug/java"
     }
 
     compileOptions {
@@ -72,6 +73,13 @@ android {
 
     testOptions {
         unitTests.isIncludeAndroidResources = true
+    }
+}
+
+androidComponents {
+    // AGP 9 only enables debug unit tests by default; keep the hardware suite available.
+    beforeVariants(selector().withBuildType("hardwareTest")) {
+        it.hostTests.getValue(HostTestBuilder.UNIT_TEST_TYPE).enable = true
     }
 }
 

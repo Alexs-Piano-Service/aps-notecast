@@ -4,6 +4,11 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
+if [[ ! -f ./gradlew ]]; then
+  echo "Missing Gradle wrapper: $ROOT_DIR/gradlew. Restore it from the repository before building." >&2
+  exit 1
+fi
+
 SIGNING_ENV="${APS_NOTECAST_SIGNING_ENV:-$HOME/.aps-notecast-signing.env}"
 if [[ ! -f "$SIGNING_ENV" ]]; then
   echo "Missing signing environment file: $SIGNING_ENV" >&2
@@ -47,15 +52,7 @@ if [[ ! -x "$APKSIGNER" || ! -x "$ZIPALIGN" ]]; then
   exit 1
 fi
 
-if [[ -x ./gradlew ]]; then
-  GRADLE_CMD=(./gradlew)
-elif command -v gradle >/dev/null 2>&1; then
-  GRADLE_CMD=(gradle)
-else
-  GRADLE_CMD=(/home/peppe/.gradle/wrapper/dists/gradle-8.14.3-bin/cv11ve7ro1n3o1j4so8xd9n66/gradle-8.14.3/bin/gradle)
-fi
-
-"${GRADLE_CMD[@]}" :app:assembleRelease
+bash ./gradlew :app:assembleRelease
 
 RELEASE_DIR="$ROOT_DIR/app/build/outputs/apk/release"
 UNSIGNED_APK="$RELEASE_DIR/app-release-unsigned.apk"
