@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_song_titles">曲名</string>
+    <string name="settings_song_titles_midi">MIDIの曲名</string>
+    <string name="settings_song_titles_midi_subtitle">読み込んだ曲名または編集した曲名を使用します。</string>
+    <string name="settings_song_titles_filename">ファイル名</string>
+    <string name="settings_song_titles_filename_subtitle">MIDI拡張子を除いたファイル名を使用します。</string>
+</resources>

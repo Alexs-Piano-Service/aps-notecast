@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_song_titles">曲目标题</string>
+    <string name="settings_song_titles_midi">MIDI标题</string>
+    <string name="settings_song_titles_midi_subtitle">使用导入或编辑后的曲目标题。</string>
+    <string name="settings_song_titles_filename">文件名</string>
+    <string name="settings_song_titles_filename_subtitle">使用不含MIDI扩展名的文件名。</string>
+</resources>

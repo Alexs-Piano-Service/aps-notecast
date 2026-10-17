@@ -94,6 +94,8 @@ Place JPG, JPEG, PNG, or WebP artwork in each music folder before importing. Not
 
 In **Settings → Playback** or the **mixer**, use **Lock instrument across songs → Choose instrument**. The selected instrument applies to melodic channels across songs, seeks, and app restarts. **Unlock** restores each song’s instruments and saved overrides. Channel 10 retains its percussion behavior. Choosing a lock disables “Merge all instruments” because that mode explicitly forces Acoustic Grand Piano; enabling merge again clears the lock.
 
+In **Settings → Library → Song titles**, choose **Filenames** to identify songs whose embedded MIDI titles are unhelpful, such as “Untitled.” NoteCast displays the filenames saved at import without `.mid` or `.midi`, including for songs already in the library. Library lists, playlists, alphabetical sorting, and playback controls use the selected source. **MIDI titles**, the default, keeps the titles saved at import or edited with Rename; folder and ZIP imports keep their filename-derived titles. Switching sources preserves those saved titles and the MIDI files. Rename is available while using MIDI titles, and search continues to match both saved titles and filenames.
+
 ## Compatibility
 
 APS NoteCast uses Android's MIDI API and the standard Bluetooth LE MIDI service UUID `03B80E5A-EDE8-4B33-A751-6CE34EC4C700`. WIDI and other compatible adapters that advertise this service can be discovered from the app; USB devices appear when Android exposes them as MIDI hardware.

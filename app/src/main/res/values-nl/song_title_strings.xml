@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_song_titles">Nummertitels</string>
+    <string name="settings_song_titles_midi">MIDI-titels</string>
+    <string name="settings_song_titles_midi_subtitle">Gebruik geïmporteerde of bewerkte nummertitels.</string>
+    <string name="settings_song_titles_filename">Bestandsnamen</string>
+    <string name="settings_song_titles_filename_subtitle">Gebruik bestandsnamen zonder de MIDI-extensie.</string>
+</resources>

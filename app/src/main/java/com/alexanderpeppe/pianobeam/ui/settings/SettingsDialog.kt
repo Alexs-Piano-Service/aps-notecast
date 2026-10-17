@@ -45,6 +45,7 @@ import com.alexanderpeppe.pianobeam.data.PedalOutputMode
 import com.alexanderpeppe.pianobeam.data.PedalValueMode
 import com.alexanderpeppe.pianobeam.data.PlaybackAdvanceMode
 import com.alexanderpeppe.pianobeam.data.RepeatMode
+import com.alexanderpeppe.pianobeam.data.SongTitleSource
 import com.alexanderpeppe.pianobeam.data.VolumeControlMode
 import kotlin.math.roundToInt
 
@@ -429,6 +430,24 @@ fun SettingsDialog(
 
                 item {
                     SettingSection(stringResource(R.string.settings_library)) {
+                        Text(
+                            stringResource(R.string.settings_song_titles),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        RadioRow(
+                            title = stringResource(R.string.settings_song_titles_midi),
+                            subtitle = stringResource(R.string.settings_song_titles_midi_subtitle),
+                            selected = settings.songTitleSource == SongTitleSource.MidiTitle,
+                            onClick = { onSettingsChange(settings.copy(songTitleSource = SongTitleSource.MidiTitle)) }
+                        )
+                        RadioRow(
+                            title = stringResource(R.string.settings_song_titles_filename),
+                            subtitle = stringResource(R.string.settings_song_titles_filename_subtitle),
+                            selected = settings.songTitleSource == SongTitleSource.FileName,
+                            onClick = { onSettingsChange(settings.copy(songTitleSource = SongTitleSource.FileName)) }
+                        )
+                        CompactDivider()
                         SliderRow(
                             title = stringResource(R.string.settings_midi_files_per_load),
                             valueLabel = settings.midiLibraryPageSize.toString(),

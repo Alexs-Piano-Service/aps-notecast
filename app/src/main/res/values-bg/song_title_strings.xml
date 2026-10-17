@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_song_titles">Заглавия на песни</string>
+    <string name="settings_song_titles_midi">MIDI заглавия</string>
+    <string name="settings_song_titles_midi_subtitle">Използване на импортирани или редактирани заглавия на песни.</string>
+    <string name="settings_song_titles_filename">Имена на файлове</string>
+    <string name="settings_song_titles_filename_subtitle">Използване на имената на файловете без разширението за MIDI.</string>
+</resources>

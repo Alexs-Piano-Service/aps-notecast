@@ -13,6 +13,7 @@ import com.alexanderpeppe.pianobeam.data.PlaybackAdvanceMode
 import com.alexanderpeppe.pianobeam.data.RepeatMode
 import com.alexanderpeppe.pianobeam.data.SongChannelAssignments
 import com.alexanderpeppe.pianobeam.data.SongInstrumentOverrides
+import com.alexanderpeppe.pianobeam.data.SongTitleSource
 import com.alexanderpeppe.pianobeam.data.VolumeControlMode
 import com.alexanderpeppe.pianobeam.data.defaultChannelControls
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -61,6 +62,7 @@ class AppSettingsStore(context: Context) {
             .putString(KEY_THEME_MODE, cleanSettings.themeMode.preferenceValue)
             .putInt(KEY_FONT_SCALE_PERCENT, cleanSettings.fontScalePercent)
             .putInt(KEY_MIDI_LIBRARY_PAGE_SIZE, cleanSettings.midiLibraryPageSize)
+            .putString(KEY_SONG_TITLE_SOURCE, cleanSettings.songTitleSource.preferenceValue)
             .putBoolean(KEY_AUTO_RECONNECT, cleanSettings.autoReconnectEnabled)
             .putBoolean(KEY_SCAN_ON_LAUNCH, cleanSettings.scanOnLaunch)
             .putInt(KEY_RECONNECT_INTERVAL_SECONDS, cleanSettings.reconnectIntervalSeconds)
@@ -112,6 +114,7 @@ class AppSettingsStore(context: Context) {
             midiLibraryPageSize = preferences
                 .getInt(KEY_MIDI_LIBRARY_PAGE_SIZE, DEFAULT_MIDI_LIBRARY_PAGE_SIZE)
                 .coerceIn(MIN_MIDI_LIBRARY_PAGE_SIZE, MAX_MIDI_LIBRARY_PAGE_SIZE),
+            songTitleSource = SongTitleSource.fromPreference(preferences.getString(KEY_SONG_TITLE_SOURCE, null)),
             autoReconnectEnabled = preferences.getBoolean(KEY_AUTO_RECONNECT, true),
             scanOnLaunch = preferences.getBoolean(KEY_SCAN_ON_LAUNCH, false),
             reconnectIntervalSeconds = preferences.getInt(KEY_RECONNECT_INTERVAL_SECONDS, 8).coerceIn(3, 60),
@@ -296,6 +299,7 @@ class AppSettingsStore(context: Context) {
         private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_FONT_SCALE_PERCENT = "font_scale_percent"
         private const val KEY_MIDI_LIBRARY_PAGE_SIZE = "midi_library_page_size"
+        private const val KEY_SONG_TITLE_SOURCE = "song_title_source"
         private const val KEY_AUTO_RECONNECT = "auto_reconnect"
         private const val KEY_SCAN_ON_LAUNCH = "scan_on_launch"
         private const val KEY_RECONNECT_INTERVAL_SECONDS = "reconnect_interval_seconds"

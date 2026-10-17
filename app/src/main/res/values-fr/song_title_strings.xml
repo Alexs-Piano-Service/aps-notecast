@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_song_titles">Titres des morceaux</string>
+    <string name="settings_song_titles_midi">Titres MIDI</string>
+    <string name="settings_song_titles_midi_subtitle">Utiliser les titres des morceaux importés ou modifiés.</string>
+    <string name="settings_song_titles_filename">Noms de fichiers</string>
+    <string name="settings_song_titles_filename_subtitle">Utiliser les noms de fichiers sans l\'extension MIDI.</string>
+</resources>

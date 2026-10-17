@@ -181,7 +181,9 @@ import com.alexanderpeppe.pianobeam.data.PlaybackChannelInfo
 import com.alexanderpeppe.pianobeam.data.PlaybackMode
 import com.alexanderpeppe.pianobeam.data.PlaybackUiState
 import com.alexanderpeppe.pianobeam.data.RecordingUiState
+import com.alexanderpeppe.pianobeam.data.SongTitleSource
 import com.alexanderpeppe.pianobeam.data.VolumeControlMode
+import com.alexanderpeppe.pianobeam.data.displayTitle
 import com.alexanderpeppe.pianobeam.data.formatClockTime
 import com.alexanderpeppe.pianobeam.data.formatDuration
 import com.alexanderpeppe.pianobeam.data.channelAssignmentsForSong
@@ -1012,8 +1014,11 @@ private fun LibraryPane(
     val density = LocalDensity.current
     var midiFileIndex by remember { mutableStateOf<MidiFileIndex?>(null) }
     var playlistSearchIndex by remember { mutableStateOf<PlaylistSearchIndex?>(null) }
-    val currentMidiFileIndex = midiFileIndex?.takeIf { it.sourceFiles === state.files }
-    val filesById = currentMidiFileIndex?.filesById.orEmpty()
+    val titleSource = settings.songTitleSource
+    val currentMidiFileIndex = midiFileIndex?.takeIf {
+        it.sourceFiles === state.files && it.titleSource == titleSource
+    }
+    val filesById = midiFileIndex?.takeIf { it.sourceFiles === state.files }?.filesById.orEmpty()
     val selectedFileIdSet = remember(selectedFileIds) { selectedFileIds.toSet() }
     val selectedFileItems = remember(filesById, selectedFileIds) {
         selectedFileIds.mapNotNull(filesById::get)
@@ -1110,9 +1115,9 @@ private fun LibraryPane(
         if (hoveredPlaylistId != next) hoveredPlaylistId = next
     }
 
-    LaunchedEffect(state.files) {
+    LaunchedEffect(state.files, titleSource) {
         val filesSnapshot = state.files
-        val index = withContext(Dispatchers.Default) { buildMidiFileIndex(filesSnapshot) }
+        val index = withContext(Dispatchers.Default) { buildMidiFileIndex(filesSnapshot, titleSource) }
         midiFileIndex = index
     }
 
@@ -1155,7 +1160,7 @@ private fun LibraryPane(
         }
     }
 
-    LaunchedEffect(appliedMidiFileQuery, visibleMidiFiles.size, midiLibraryPageSize) {
+    LaunchedEffect(appliedMidiFileQuery, visibleMidiFiles.size, midiLibraryPageSize, titleSource) {
         midiFilePageStart = 0
         midiLetterPageStarts.clear()
     }
@@ -1438,6 +1443,7 @@ private fun LibraryPane(
                                 PlaylistFolderTrackRow(
                                     playlist = playlist,
                                     item = item,
+                                    titleSource = titleSource,
                                     index = index,
                                     selected = selectedPlaylistTrack == index,
                                     playlistSelected = playlistSelected,
@@ -1542,6 +1548,7 @@ private fun LibraryPane(
                                     val midiItem = group.files[letterPageStart + pageIndex]
                                     MidiFileLibraryRow(
                                         item = midiItem,
+                                        titleSource = titleSource,
                                         selected = selectedKind == SELECTION_FILE && selectedId == midiItem.id,
                                         multiSelected = midiItem.id in selectedFileIdSet,
                                         selectionActive = selectionActive,
@@ -1597,6 +1604,7 @@ private fun LibraryPane(
                             val midiItem = midiDisplaySourceFiles[normalizedMidiPageStart + pageIndex]
                             MidiFileLibraryRow(
                                 item = midiItem,
+                                titleSource = titleSource,
                                 selected = selectedKind == SELECTION_FILE && selectedId == midiItem.id,
                                 multiSelected = midiItem.id in selectedFileIdSet,
                                 selectionActive = selectionActive,
@@ -1675,6 +1683,7 @@ private fun LibraryPane(
                 }
                 DraggedMidiFilePreview(
                     items = draggingFiles,
+                    titleSource = titleSource,
                     modifier = Modifier
                         .width(previewWidth)
                         .graphicsLayer {
@@ -1735,6 +1744,7 @@ private fun LibraryPane(
             AddFilesToPlaylistDialog(
                 playlist = playlist,
                 files = state.files,
+                titleSource = titleSource,
                 cachedFileIndex = currentMidiFileIndex,
                 onDismiss = { addFilesPlaylistId = null },
                 onAdd = { itemIds ->
@@ -1790,7 +1800,7 @@ private fun LibraryPane(
         state.files.firstOrNull { it.id == itemId }?.let { item ->
             ConfirmDialog(
                 title = stringResource(R.string.dialog_delete_midi_title),
-                message = stringResource(R.string.dialog_delete_midi_message, item.title),
+                message = stringResource(R.string.dialog_delete_midi_message, item.displayTitle(titleSource)),
                 confirmLabel = stringResource(R.string.action_delete),
                 onDismiss = { deleteFileId = null },
                 onConfirm = {
@@ -2607,6 +2617,7 @@ private data class MidiFileSearchEntry(
 
 private data class MidiFileIndex(
     val sourceFiles: List<MidiLibraryItem>,
+    val titleSource: SongTitleSource,
     val filesById: Map<String, MidiLibraryItem>,
     val entries: List<MidiFileSearchEntry>,
     val letterGroups: List<MidiLetterGroup>
@@ -2644,19 +2655,23 @@ private data class PlaylistSearchIndex(
 private fun MidiLetterGroup.defaultExpanded(pageSize: Int): Boolean =
     files.size <= pageSize
 
-private fun buildMidiFileIndex(files: List<MidiLibraryItem>): MidiFileIndex {
+private fun buildMidiFileIndex(
+    files: List<MidiLibraryItem>,
+    titleSource: SongTitleSource
+): MidiFileIndex {
     val entries = files.map { item ->
         val title = item.title.lowercase(Locale.US)
+        val displayTitle = item.displayTitle(titleSource).lowercase(Locale.US)
         val originalName = item.originalName.lowercase(Locale.US)
         val notes = item.notes.lowercase(Locale.US)
-        val pickerDocument = "$title $originalName $notes"
+        val pickerDocument = "$title $displayTitle $originalName $notes"
         MidiFileSearchEntry(
             item = item,
             searchDocument = pickerDocument,
             durationSearchText = item.durationUs.formatDuration().lowercase(Locale.US),
-            sortTitle = title,
+            sortTitle = displayTitle,
             sortOriginalName = originalName,
-            letterKey = midiFileLetterKey(item)
+            letterKey = midiFileLetterKey(displayTitle)
         )
     }
     val sortedEntries = entries.sortedWith(
@@ -2679,6 +2694,7 @@ private fun buildMidiFileIndex(files: List<MidiLibraryItem>): MidiFileIndex {
     }
     return MidiFileIndex(
         sourceFiles = files,
+        titleSource = titleSource,
         filesById = files.associateBy { it.id },
         entries = entries,
         letterGroups = groups
@@ -2695,9 +2711,11 @@ private fun buildPlaylistSearchIndex(
         documents[playlist.id] = buildString {
             append(playlist.name)
             playlist.itemIds.forEach { itemId ->
-                filesById[itemId]?.title?.let { title ->
+                filesById[itemId]?.let { item ->
                     append(' ')
-                    append(title)
+                    append(item.title)
+                    append(' ')
+                    append(item.originalName)
                 }
             }
         }.lowercase(Locale.US)
@@ -2709,9 +2727,8 @@ private fun buildPlaylistSearchIndex(
     )
 }
 
-private fun midiFileLetterKey(item: MidiLibraryItem): String {
-    val first = item.title
-        .ifBlank { item.originalName }
+private fun midiFileLetterKey(title: String): String {
+    val first = title
         .trim()
         .firstOrNull { it.isLetter() }
         ?: return "#"
@@ -2957,6 +2974,7 @@ private fun MidiSelectionToolbar(
 @Composable
 private fun MidiFileLibraryRow(
     item: MidiLibraryItem,
+    titleSource: SongTitleSource,
     selected: Boolean,
     multiSelected: Boolean,
     selectionActive: Boolean,
@@ -3046,6 +3064,7 @@ private fun MidiFileLibraryRow(
 
     MidiFileRow(
         item = item,
+        titleSource = titleSource,
         selected = selected,
         multiSelected = multiSelected,
         selectionActive = selectionActive,
@@ -3072,6 +3091,7 @@ private fun MidiFileLibraryRow(
 @Composable
 private fun MidiFileRow(
     item: MidiLibraryItem,
+    titleSource: SongTitleSource,
     selected: Boolean,
     multiSelected: Boolean,
     selectionActive: Boolean,
@@ -3093,6 +3113,7 @@ private fun MidiFileRow(
     onDragEnd: () -> Unit,
     onDragCancel: () -> Unit
 ) {
+    val title = item.displayTitle(titleSource)
     val coordinatesHolder = remember { LayoutCoordinatesHolder() }
     var showMenu by remember { mutableStateOf(false) }
     val rowShape = RoundedCornerShape(4.dp)
@@ -3130,7 +3151,7 @@ private fun MidiFileRow(
                     modifier = Modifier.size(32.dp)
                 )
             } else {
-                Icon(Icons.Default.MusicNote, contentDescription = stringResource(R.string.cd_select_title, item.title), modifier = Modifier.size(24.dp))
+                Icon(Icons.Default.MusicNote, contentDescription = stringResource(R.string.cd_select_title, title), modifier = Modifier.size(24.dp))
             }
         }
         Spacer(Modifier.width(10.dp))
@@ -3140,7 +3161,7 @@ private fun MidiFileRow(
                 .padding(vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(1.dp)
         ) {
-            Text(item.title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 detailText,
                 style = MaterialTheme.typography.bodySmall,
@@ -3169,31 +3190,33 @@ private fun MidiFileRow(
             modifier = Modifier.size(40.dp)
         ) {
             if (preparing) {
-                LoadingIndicator(contentDescription = stringResource(R.string.cd_reading_title, item.title))
+                LoadingIndicator(contentDescription = stringResource(R.string.cd_reading_title, title))
             } else {
                 Icon(
                     if (playing) Icons.Default.Pause else Icons.Default.PlayArrow,
                     contentDescription = when {
-                        playing -> stringResource(R.string.cd_pause_title, item.title)
-                        paused -> stringResource(R.string.cd_resume_title, item.title)
-                        else -> stringResource(R.string.cd_play_title, item.title)
+                        playing -> stringResource(R.string.cd_pause_title, title)
+                        paused -> stringResource(R.string.cd_resume_title, title)
+                        else -> stringResource(R.string.cd_play_title, title)
                     }
                 )
             }
         }
         Box(Modifier.padding(end = 10.dp)) {
             IconButton(onClick = { showMenu = true }, modifier = Modifier.size(40.dp)) {
-                Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.cd_more_actions_for, item.title))
+                Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.cd_more_actions_for, title))
             }
             DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.action_rename)) },
-                    leadingIcon = { Icon(Icons.Default.DriveFileRenameOutline, contentDescription = null) },
-                    onClick = {
-                        showMenu = false
-                        onRename()
-                    }
-                )
+                if (titleSource == SongTitleSource.MidiTitle) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.action_rename)) },
+                        leadingIcon = { Icon(Icons.Default.DriveFileRenameOutline, contentDescription = null) },
+                        onClick = {
+                            showMenu = false
+                            onRename()
+                        }
+                    )
+                }
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.action_export)) },
                     leadingIcon = { Icon(Icons.Default.Download, contentDescription = null) },
@@ -3224,7 +3247,11 @@ private fun MidiFileRow(
 }
 
 @Composable
-private fun DraggedMidiFilePreview(items: List<MidiLibraryItem>, modifier: Modifier = Modifier) {
+private fun DraggedMidiFilePreview(
+    items: List<MidiLibraryItem>,
+    titleSource: SongTitleSource,
+    modifier: Modifier = Modifier
+) {
     val firstItem = items.first()
     val multiple = items.size > 1
     Surface(
@@ -3242,14 +3269,14 @@ private fun DraggedMidiFilePreview(items: List<MidiLibraryItem>, modifier: Modif
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text(
-                    if (multiple) stringResource(R.string.label_midi_files_count, items.size) else firstItem.title,
+                    if (multiple) stringResource(R.string.label_midi_files_count, items.size) else firstItem.displayTitle(titleSource),
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     if (multiple) {
-                        items.take(2).joinToString { it.title } + if (items.size > 2) "..." else ""
+                        items.take(2).joinToString { it.displayTitle(titleSource) } + if (items.size > 2) "..." else ""
                     } else {
                         "${firstItem.durationUs.formatDuration()} - ${firstItem.originalName}"
                     },
@@ -3476,6 +3503,7 @@ private fun PlaylistEmptyFolderRow(
 private fun PlaylistFolderTrackRow(
     playlist: MidiPlaylist,
     item: MidiLibraryItem?,
+    titleSource: SongTitleSource,
     index: Int,
     selected: Boolean,
     playlistSelected: Boolean,
@@ -3500,6 +3528,7 @@ private fun PlaylistFolderTrackRow(
             PlaylistTrackRow(
                 index = index,
                 item = item,
+                titleSource = titleSource,
                 selected = selected,
                 isFirst = isFirst,
                 isLast = isLast,
@@ -3527,6 +3556,7 @@ private fun playlistFolderContainerColor(
 private fun PlaylistTrackRow(
     index: Int,
     item: MidiLibraryItem?,
+    titleSource: SongTitleSource,
     selected: Boolean,
     isFirst: Boolean,
     isLast: Boolean,
@@ -3547,7 +3577,7 @@ private fun PlaylistTrackRow(
     ) {
         Text("${index + 1}.", modifier = Modifier.width(28.dp), fontWeight = FontWeight.SemiBold)
         Column(Modifier.weight(1f)) {
-            Text(item?.title ?: stringResource(R.string.library_missing_midi_file), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(item?.displayTitle(titleSource) ?: stringResource(R.string.library_missing_midi_file), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(item?.durationUs?.formatDuration() ?: "--:--", style = MaterialTheme.typography.bodySmall)
         }
         IconButton(onClick = { onMove(index, -1) }, enabled = !isFirst, modifier = Modifier.size(34.dp)) {
@@ -3723,9 +3753,9 @@ private fun TransportBar(
         SELECTION_PLAYLIST_TRACK -> selectedId.playlistTrackSelection()?.let { (playlistId, index) ->
             val playlist = state.playlists.firstOrNull { it.id == playlistId }
             val itemId = playlist?.itemIds?.getOrNull(index)
-            itemId?.let { id -> state.files.firstOrNull { it.id == id }?.title }
+            itemId?.let { id -> state.files.firstOrNull { it.id == id }?.displayTitle(settings.songTitleSource) }
         }
-        else -> state.files.firstOrNull { it.id == selectedId }?.title
+        else -> state.files.firstOrNull { it.id == selectedId }?.displayTitle(settings.songTitleSource)
     }
     Surface(
         modifier = Modifier.navigationBarsPadding(),
@@ -6066,6 +6096,7 @@ private fun KuhmannResultRow(
 private fun AddFilesToPlaylistDialog(
     playlist: MidiPlaylist,
     files: List<MidiLibraryItem>,
+    titleSource: SongTitleSource,
     cachedFileIndex: MidiFileIndex?,
     onDismiss: () -> Unit,
     onAdd: (List<String>) -> Unit
@@ -6074,11 +6105,11 @@ private fun AddFilesToPlaylistDialog(
     var selectedRevision by remember(playlist.id) { mutableIntStateOf(0) }
     var query by rememberSaveable(playlist.id) { mutableStateOf("") }
     var visibleFiles by remember(files) { mutableStateOf(files) }
-    var localFileIndex by remember(files) {
-        mutableStateOf(cachedFileIndex?.takeIf { it.sourceFiles === files })
+    var localFileIndex by remember(files, titleSource) {
+        mutableStateOf(cachedFileIndex?.takeIf { it.sourceFiles === files && it.titleSource == titleSource })
     }
-    val readyFileIndex = cachedFileIndex?.takeIf { it.sourceFiles === files }
-        ?: localFileIndex?.takeIf { it.sourceFiles === files }
+    val readyFileIndex = cachedFileIndex?.takeIf { it.sourceFiles === files && it.titleSource == titleSource }
+        ?: localFileIndex?.takeIf { it.sourceFiles === files && it.titleSource == titleSource }
     val selectedCount = selectedRevision.let { selected.size }
 
     fun setSelected(itemId: String, checked: Boolean) {
@@ -6094,11 +6125,11 @@ private fun AddFilesToPlaylistDialog(
         if (changed) selectedRevision += 1
     }
 
-    LaunchedEffect(files, cachedFileIndex) {
-        if (cachedFileIndex?.sourceFiles === files) {
+    LaunchedEffect(files, cachedFileIndex, titleSource) {
+        if (cachedFileIndex != null && cachedFileIndex.sourceFiles === files && cachedFileIndex.titleSource == titleSource) {
             localFileIndex = cachedFileIndex
         } else {
-            localFileIndex = withContext(Dispatchers.Default) { buildMidiFileIndex(files) }
+            localFileIndex = withContext(Dispatchers.Default) { buildMidiFileIndex(files, titleSource) }
         }
     }
 
@@ -6232,6 +6263,7 @@ private fun AddFilesToPlaylistDialog(
                                 val checked = selectedRevision.let { item.id in selected }
                                 PlaylistFilePickerRow(
                                     item = item,
+                                    titleSource = titleSource,
                                     checked = checked,
                                     onCheckedChange = { setSelected(item.id, it) }
                                 )
@@ -6261,6 +6293,7 @@ private fun AddFilesToPlaylistDialog(
 @Composable
 private fun PlaylistFilePickerRow(
     item: MidiLibraryItem,
+    titleSource: SongTitleSource,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
@@ -6280,7 +6313,7 @@ private fun PlaylistFilePickerRow(
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(0.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    item.title,
+                    item.displayTitle(titleSource),
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.bodyMedium,
                     maxLines = 1,

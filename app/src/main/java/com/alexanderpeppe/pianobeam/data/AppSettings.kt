@@ -11,6 +11,16 @@ enum class AppThemeMode(val preferenceValue: String) {
     }
 }
 
+enum class SongTitleSource(val preferenceValue: String) {
+    MidiTitle("midi_title"),
+    FileName("file_name");
+
+    companion object {
+        fun fromPreference(value: String?): SongTitleSource =
+            values().firstOrNull { it.preferenceValue == value } ?: MidiTitle
+    }
+}
+
 enum class PlaybackAdvanceMode(val preferenceValue: String) {
     AutoPlayNext("auto_play_next"),
     StopAfterCurrent("stop_after_current"),
@@ -91,6 +101,7 @@ data class AppSettings(
     val themeMode: AppThemeMode = AppThemeMode.System,
     val fontScalePercent: Int = 100,
     val midiLibraryPageSize: Int = DEFAULT_MIDI_LIBRARY_PAGE_SIZE,
+    val songTitleSource: SongTitleSource = SongTitleSource.MidiTitle,
     val autoReconnectEnabled: Boolean = true,
     val scanOnLaunch: Boolean = false,
     val reconnectIntervalSeconds: Int = 8,

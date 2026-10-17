@@ -76,6 +76,7 @@ import com.alexanderpeppe.pianobeam.data.RepeatMode
 import com.alexanderpeppe.pianobeam.data.VolumeControlMode
 import com.alexanderpeppe.pianobeam.data.channelAssignmentSignatureForSong
 import com.alexanderpeppe.pianobeam.data.channelAssignmentsForSong
+import com.alexanderpeppe.pianobeam.data.displayTitle
 import com.alexanderpeppe.pianobeam.data.formatClockTime
 import com.alexanderpeppe.pianobeam.data.instrumentOverrideSignatureForSong
 import com.alexanderpeppe.pianobeam.data.effectiveInstrumentOverrideForSong
@@ -293,6 +294,7 @@ class NoteCastService : Service() {
     private val playbackGeneration = AtomicLong(0L)
     @Volatile
     private var appSettings: AppSettings = AppSettings()
+    private var activePlaybackTitleItem: MidiLibraryItem? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var foreground = false
     @Volatile
@@ -626,7 +628,9 @@ class NoteCastService : Service() {
 
     fun applySettings(settings: AppSettings) {
         if (!_state.value.connection.connected) {
+            val titleSourceChanged = appSettings.songTitleSource != settings.songTitleSource
             appSettings = settings
+            if (titleSourceChanged) refreshPlaybackTitles()
             return
         }
         serviceScope.launch(playbackDispatcher) {
@@ -728,6 +732,9 @@ class NoteCastService : Service() {
             sendActiveNoteOffMessages(releasePedals = true)
         }
         appSettings = settings
+        if (previousSettings.songTitleSource != settings.songTitleSource) {
+            serviceScope.launch(Dispatchers.Main.immediate) { refreshPlaybackTitles() }
+        }
         if (pedalPlaybackChanged) {
             routingRevision.incrementAndGet()
         }
@@ -739,6 +746,28 @@ class NoteCastService : Service() {
         if (volumeBehaviorChanged || channelVolumesChanged || muteSoloChanged) {
             sendVolumeMessages(_state.value.volumePercent)
         }
+    }
+
+    private fun playbackTitle(item: MidiLibraryItem): String =
+        (libraryFilesById[displayPlaybackItemId(item.id)] ?: item).displayTitle(appSettings.songTitleSource)
+
+    private fun refreshPlaybackTitles() {
+        fun itemFor(id: String?): MidiLibraryItem? = id?.let {
+            libraryFilesById[it] ?: activePlaybackTitleItem?.takeIf { item -> displayPlaybackItemId(item.id) == it }
+        }
+        _state.update { state ->
+            val currentItem = itemFor(state.playback.currentItemId)
+            val lastItem = itemFor(state.lastPlayback.itemId)
+            state.copy(
+                playback = currentItem?.let {
+                    state.playback.copy(currentTitle = it.displayTitle(appSettings.songTitleSource))
+                } ?: state.playback,
+                lastPlayback = lastItem?.let {
+                    state.lastPlayback.copy(title = it.displayTitle(appSettings.songTitleSource))
+                } ?: state.lastPlayback
+            )
+        }
+        updatePlaybackSurfaces(updateNotification = true)
     }
 
     fun playDiagnosticChromaticScale(velocity: Int, noteLengthMs: Int) {
@@ -1353,7 +1382,7 @@ class NoteCastService : Service() {
                         ) {
                             it.playback.copy(
                                 currentItemId = importedPlaybackItem.id,
-                                currentTitle = importedPlaybackItem.title,
+                                currentTitle = playbackTitle(importedPlaybackItem),
                                 durationUs = importedPlaybackItem.durationUs.takeIf { duration -> duration > 0L }
                                     ?: it.playback.durationUs
                             )
@@ -1403,6 +1432,14 @@ class NoteCastService : Service() {
 
         val title = result.title.ifBlank { result.filename.ifBlank { text(R.string.service_external_midi_file, result.source.displayName) } }
         val temporaryItemId = "external-preview-${result.source.key}-${result.id}-${SystemClock.elapsedRealtime()}"
+        val previewItem = MidiLibraryItem(
+            id = temporaryItemId,
+            title = title,
+            originalName = result.filename.ifBlank { "$title.mid" },
+            storedFileName = "",
+            durationUs = 0L,
+            importedAtMs = System.currentTimeMillis()
+        )
         val generation = playbackGeneration.incrementAndGet()
         val replacingActivePlayback = _state.value.playback.isActive || playbackJob?.isActive == true
         val previousPlaybackJob = playbackJob
@@ -1411,10 +1448,11 @@ class NoteCastService : Service() {
         diagnosticJob?.cancel()
         previousPlaybackJob?.cancel()
         clearPlaybackItemAliases()
+        activePlaybackTitleItem = previewItem
         _state.update {
             val playback = PlaybackUiState(
                 mode = PlaybackMode.Preparing,
-                currentTitle = title,
+                currentTitle = playbackTitle(previewItem),
                 currentItemId = temporaryItemId,
                 currentTrackNumber = 1,
                 totalTracks = 1
@@ -1425,10 +1463,10 @@ class NoteCastService : Service() {
                 lastPlayback = playback.toLastPlaybackSnapshot(emptyList()),
                 kuhmann = it.kuhmann.copy(
                     source = result.source,
-                    message = text(R.string.service_preparing_title, title),
+                    message = text(R.string.service_preparing_title, playbackTitle(previewItem)),
                     activePlaybackResultKey = result.stableKey
                 ),
-                lastMessage = if (replacingActivePlayback) text(R.string.service_switching_to_title, title) else text(R.string.service_preparing_title, title)
+                lastMessage = if (replacingActivePlayback) text(R.string.service_switching_to_title, playbackTitle(previewItem)) else text(R.string.service_preparing_title, playbackTitle(previewItem))
             )
         }
         updatePlaybackSurfaces(updateNotification = true)
@@ -1534,9 +1572,9 @@ class NoteCastService : Service() {
                     repository.fileFor(item).inputStream().use { input -> input.copyTo(output) }
                 }
             }.onSuccess {
-                withContext(Dispatchers.Main) { postMessage(text(R.string.service_exported_title, item.title)) }
+                withContext(Dispatchers.Main) { postMessage(text(R.string.service_exported_title, playbackTitle(item))) }
             }.onFailure {
-                withContext(Dispatchers.Main) { postMessage(text(R.string.service_could_not_export_title, item.title)) }
+                withContext(Dispatchers.Main) { postMessage(text(R.string.service_could_not_export_title, playbackTitle(item))) }
             }
         }
     }
@@ -3146,8 +3184,8 @@ class NoteCastService : Service() {
                     mutation.value to prepared
                 }
                 withContext(Dispatchers.Main) {
-                    publishLibrary(prepared, text(R.string.service_recording_saved_title, item.title))
-                    _state.update { it.copy(recording = RecordingUiState(message = text(R.string.service_recording_saved, item.title))) }
+                    publishLibrary(prepared, text(R.string.service_recording_saved_title, playbackTitle(item)))
+                    _state.update { it.copy(recording = RecordingUiState(message = text(R.string.service_recording_saved, playbackTitle(item)))) }
                 }
             } catch (error: CancellationException) {
                 throw error
@@ -3328,6 +3366,7 @@ class NoteCastService : Service() {
         val generation = playbackGeneration.incrementAndGet()
         val replacingActivePlayback = _state.value.playback.isActive || playbackJob?.isActive == true
         val firstItem = items[cleanStartIndex]
+        activePlaybackTitleItem = firstItem
         val previousPlaybackJob = playbackJob
         skipRequest = 0
         seekRequestUs = -1L
@@ -3337,7 +3376,7 @@ class NoteCastService : Service() {
         _state.update {
             val playback = PlaybackUiState(
                 mode = PlaybackMode.Preparing,
-                currentTitle = firstItem.title,
+                currentTitle = playbackTitle(firstItem),
                 currentItemId = firstItem.id,
                 playlistName = playlistName,
                 playlistId = playlistId,
@@ -3350,7 +3389,7 @@ class NoteCastService : Service() {
                 playbackChannels = emptyList(),
                 lastPlayback = playback.toLastPlaybackSnapshot(emptyList()),
                 kuhmann = it.kuhmann.copy(activePlaybackResultKey = null),
-                lastMessage = if (replacingActivePlayback) text(R.string.service_switching_to_title, firstItem.title) else text(R.string.service_preparing_title, firstItem.title)
+                lastMessage = if (replacingActivePlayback) text(R.string.service_switching_to_title, playbackTitle(firstItem)) else text(R.string.service_preparing_title, playbackTitle(firstItem))
             )
         }
         updatePlaybackSurfaces(updateNotification = true)
@@ -3370,7 +3409,7 @@ class NoteCastService : Service() {
             android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_AUDIO)
             withContext(Dispatchers.Main) {
                 acquireWakeLock()
-                startForegroundForPlayback(items[startIndex].title)
+                startForegroundForPlayback(playbackTitle(items[startIndex]))
             }
             var index = startIndex
             while (index in items.indices) {
@@ -3379,10 +3418,11 @@ class NoteCastService : Service() {
                 val settingsSnapshot = appSettings
                 withContext(Dispatchers.Main) {
                     if (!isCurrentPlayback(generation)) return@withContext
+                    activePlaybackTitleItem = item
                     _state.update {
                         val playback = PlaybackUiState(
                             mode = PlaybackMode.Preparing,
-                            currentTitle = item.title,
+                            currentTitle = playbackTitle(item),
                             currentItemId = item.id,
                             playlistName = playlistName,
                             playlistId = playlistId,
@@ -3395,7 +3435,7 @@ class NoteCastService : Service() {
                             playback = playback,
                             playbackChannels = emptyList(),
                             lastPlayback = playback.toLastPlaybackSnapshot(emptyList()),
-                            lastMessage = text(R.string.service_preparing_title, item.title)
+                            lastMessage = text(R.string.service_preparing_title, playbackTitle(item))
                         )
                     }
                     updatePlaybackSurfaces(updateNotification = true)
@@ -3408,7 +3448,7 @@ class NoteCastService : Service() {
                     _state.update {
                         val playback = PlaybackUiState(
                             mode = PlaybackMode.Playing,
-                            currentTitle = item.title,
+                            currentTitle = playbackTitle(item),
                             currentItemId = item.id,
                             playlistName = playlistName,
                             playlistId = playlistId,
@@ -3421,7 +3461,7 @@ class NoteCastService : Service() {
                             playback = playback,
                             playbackChannels = playbackData.channels,
                             lastPlayback = playback.toLastPlaybackSnapshot(playbackData.channels),
-                            lastMessage = text(R.string.service_playing_title, item.title)
+                            lastMessage = text(R.string.service_playing_title, playbackTitle(item))
                         )
                     }
                     updatePlaybackSurfaces(updateNotification = true)
@@ -3496,7 +3536,7 @@ class NoteCastService : Service() {
             android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_AUDIO)
             withContext(Dispatchers.Main) {
                 acquireWakeLock()
-                startForegroundForPlayback(title)
+                startForegroundForPlayback(_state.value.playback.currentTitle ?: title)
             }
 
             val bytes = withContext(Dispatchers.IO) { downloadExternalMidiBytes(result) }
@@ -3527,7 +3567,7 @@ class NoteCastService : Service() {
                 _state.update {
                     val playback = PlaybackUiState(
                         mode = PlaybackMode.Playing,
-                        currentTitle = item.title,
+                        currentTitle = playbackTitle(item),
                         currentItemId = displayPlaybackItemId(item.id),
                         currentTrackNumber = 1,
                         totalTracks = 1,
@@ -3540,10 +3580,10 @@ class NoteCastService : Service() {
                         lastPlayback = playback.toLastPlaybackSnapshot(playbackData.channels),
                         kuhmann = it.kuhmann.copy(
                             source = result.source,
-                            message = text(R.string.service_playing_title_period, item.title),
+                            message = text(R.string.service_playing_title_period, playbackTitle(item)),
                             activePlaybackResultKey = result.stableKey
                         ),
-                        lastMessage = text(R.string.service_playing_title, item.title)
+                        lastMessage = text(R.string.service_playing_title, playbackTitle(item))
                     )
                 }
                 updatePlaybackSurfaces(updateNotification = true)
@@ -5089,6 +5129,7 @@ class NoteCastService : Service() {
                 lastMessage = message
             )
         }
+        refreshPlaybackTitles()
     }
 
     fun retryLibraryLoad() {

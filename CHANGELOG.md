@@ -4,6 +4,10 @@ All notable changes to APS NoteCast are documented here.
 
 ## Unreleased
 
+### Added
+
+- Song titles in Settings → Library can use saved MIDI titles or import filenames, applying to existing imports, playlist rows, alphabetical sorting, and playback controls without changing files or saved titles.
+
 ### Changed
 
 - Release builds now shrink unused resources alongside R8 code optimization, using Android Gradle Plugin 9.0.1 and Gradle 9.1.0.
