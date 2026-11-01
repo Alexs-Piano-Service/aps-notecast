@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="service_adding_device_files">Dateien werden zur Wiedergabeliste hinzugefügt…</string>
+    <string name="service_device_files_failed">Es wurden keine Dateien hinzugefügt: %1$s</string>
+    <string name="service_relink_failed">Die Dateiverknüpfung konnte nicht aktualisiert werden: %1$s</string>
+    <string name="service_linked_file_unavailable">%1$s kann nicht gelesen werden. Wählen Sie die Datei über „Datei suchen“ in der Wiedergabeliste erneut aus.</string>
+    <string name="linked_file_choose_document">Wählen Sie MIDI-Dateien von einem Dokumentanbieter aus.</string>
+    <string name="linked_file_access_failed">Dieser Speicherort kann den Zugriff auf die ausgewählte Datei nicht dauerhaft gewähren. Wählen Sie einen anderen Speicherort.</string>
+    <string name="linked_file_open_failed">Die ausgewählte MIDI-Datei konnte nicht geöffnet werden.</string>
+</resources>

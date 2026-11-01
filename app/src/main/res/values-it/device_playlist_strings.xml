@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="service_adding_device_files">Aggiunta dei file alla playlist…</string>
+    <string name="service_device_files_failed">Nessun file aggiunto: %1$s</string>
+    <string name="service_relink_failed">Impossibile aggiornare il collegamento al file: %1$s</string>
+    <string name="service_linked_file_unavailable">Impossibile leggere %1$s. Usa Trova file nella playlist per selezionarlo di nuovo.</string>
+    <string name="linked_file_choose_document">Seleziona file MIDI da un fornitore di documenti.</string>
+    <string name="linked_file_access_failed">Questa posizione non consente di mantenere l’accesso al file selezionato. Scegli un’altra posizione.</string>
+    <string name="linked_file_open_failed">Impossibile aprire il file MIDI selezionato.</string>
+</resources>

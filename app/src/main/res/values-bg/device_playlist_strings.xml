@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="service_adding_device_files">Добавяне на файлове към плейлиста…</string>
+    <string name="service_device_files_failed">Не бяха добавени файлове: %1$s</string>
+    <string name="service_relink_failed">Връзката към файла не може да се обнови: %1$s</string>
+    <string name="service_linked_file_unavailable">Не може да се прочете %1$s. Използвайте „Намиране на файл“ в плейлиста, за да го изберете отново.</string>
+    <string name="linked_file_choose_document">Изберете MIDI файлове от доставчик на документи.</string>
+    <string name="linked_file_access_failed">Това местоположение не може да запази достъпа до избрания файл. Изберете друго местоположение.</string>
+    <string name="linked_file_open_failed">Избраният MIDI файл не може да се отвори.</string>
+</resources>

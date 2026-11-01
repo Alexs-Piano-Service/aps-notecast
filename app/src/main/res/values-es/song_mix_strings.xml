@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="song_mix_saved_automatically">La mezcla de canales de %1$s se guarda automáticamente.</string>
+    <string name="song_mix_defaults_notice">Mezcla de canales predeterminada. Se aplica a canciones sin una mezcla guardada.</string>
+    <string name="song_mix_import_notice">Importa esta canción para guardar su mezcla de canales.</string>
+    <string name="song_mix_reset">Restablecer mezcla de la canción</string>
+    <string name="song_mix_reset_description">Restaura los ajustes predeterminados de volumen, silencio y solo de los canales de esta canción.</string>
+</resources>

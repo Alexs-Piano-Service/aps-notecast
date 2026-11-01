@@ -13,7 +13,8 @@ data class MidiLibraryItem(
     val durationUs: Long,
     val importedAtMs: Long,
     val notes: String = "",
-    val artworkFileName: String? = null
+    val artworkFileName: String? = null,
+    val sourceUri: String? = null
 )
 
 data class MidiPlaylist(
@@ -27,7 +28,8 @@ data class MidiPlaylist(
 data class LibrarySnapshot(
     val files: List<MidiLibraryItem> = emptyList(),
     val playlists: List<MidiPlaylist> = emptyList(),
-    val bundledDemosEnabled: Boolean = true
+    val bundledDemosEnabled: Boolean = true,
+    val linkedFiles: List<MidiLibraryItem> = emptyList()
 )
 
 data class BleMidiDeviceItem(
@@ -346,7 +348,9 @@ data class AppUiState(
     val importState: ImportUiState = ImportUiState(),
     val kuhmann: KuhmannSearchUiState = KuhmannSearchUiState(),
     val volumePercent: Int = 88,
-    val lastMessage: String = "Ready"
+    val lastMessage: String = "Ready",
+    val linkedFiles: List<MidiLibraryItem> = emptyList(),
+    val unavailableLinkedFileIds: Set<String> = emptySet()
 )
 
 fun Long.formatDuration(): String {

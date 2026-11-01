@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="song_mix_saved_automatically">Le mixage des canaux de %1$s est enregistré automatiquement.</string>
+    <string name="song_mix_defaults_notice">Mixage des canaux par défaut. Appliqué aux morceaux sans mixage enregistré.</string>
+    <string name="song_mix_import_notice">Importez ce morceau pour enregistrer son mixage des canaux.</string>
+    <string name="song_mix_reset">Réinitialiser le mixage du morceau</string>
+    <string name="song_mix_reset_description">Rétablit les réglages par défaut du volume, du mode muet et du mode solo des canaux de ce morceau.</string>
+</resources>

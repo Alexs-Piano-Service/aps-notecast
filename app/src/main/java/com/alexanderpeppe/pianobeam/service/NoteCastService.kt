@@ -76,6 +76,7 @@ import com.alexanderpeppe.pianobeam.data.RepeatMode
 import com.alexanderpeppe.pianobeam.data.VolumeControlMode
 import com.alexanderpeppe.pianobeam.data.channelAssignmentSignatureForSong
 import com.alexanderpeppe.pianobeam.data.channelAssignmentsForSong
+import com.alexanderpeppe.pianobeam.data.channelControlsForSong
 import com.alexanderpeppe.pianobeam.data.displayTitle
 import com.alexanderpeppe.pianobeam.data.formatClockTime
 import com.alexanderpeppe.pianobeam.data.instrumentOverrideSignatureForSong
@@ -415,6 +416,8 @@ class NoteCastService : Service() {
     private data class PreparedLibrarySnapshot(
         val publicationId: Long,
         val files: List<MidiLibraryItem>,
+        val linkedFiles: List<MidiLibraryItem>,
+        val unavailableLinkedFileIds: Set<String>,
         val playlists: List<MidiPlaylist>,
         val filesById: Map<String, MidiLibraryItem>,
         val playlistsById: Map<String, MidiPlaylist>
@@ -423,6 +426,7 @@ class NoteCastService : Service() {
     // These source-identity caches are accessed only on libraryDispatcher. A playlist-only
     // mutation therefore reuses the exact files list/map references (and vice versa).
     private var preparedFilesSource: List<MidiLibraryItem>? = null
+    private var preparedLinkedFilesSource: List<MidiLibraryItem>? = null
     private var preparedFiles: List<MidiLibraryItem> = emptyList()
     private var preparedFilesById: Map<String, MidiLibraryItem> = emptyMap()
     private var preparedPlaylistsSource: List<MidiPlaylist>? = null
@@ -707,9 +711,11 @@ class NoteCastService : Service() {
         val volumeBehaviorChanged = previousSettings.volumeControlMode != settings.volumeControlMode
         val pedalOutputChanged = previousSettings.pedalOutputMode != settings.pedalOutputMode
         val pedalValueChanged = previousSettings.pedalValueMode != settings.pedalValueMode
-        val channelVolumesChanged = previousSettings.channelControls.volumeSignature() != settings.channelControls.volumeSignature()
-        val muteSoloChanged = previousSettings.channelControls.muteSoloSignature() != settings.channelControls.muteSoloSignature()
         val activeSongId = _state.value.playback.currentItemId
+        val previousControls = previousSettings.channelControlsForSong(activeSongId)
+        val controls = settings.channelControlsForSong(activeSongId)
+        val channelVolumesChanged = previousControls.volumeSignature() != controls.volumeSignature()
+        val muteSoloChanged = previousControls.muteSoloSignature() != controls.muteSoloSignature()
         val instrumentOverridesChanged = activeSongId != null &&
             previousSettings.instrumentOverridesForSong(activeSongId) != settings.instrumentOverridesForSong(activeSongId)
         val instrumentLockChanged = previousSettings.lockedInstrumentProgram != settings.lockedInstrumentProgram
@@ -1516,6 +1522,7 @@ class NoteCastService : Service() {
     }
 
     fun deletePlaylist(playlistId: String) {
+        if (_state.value.playback.playlistId == playlistId) stopPlayback(userRequested = false)
         launchLibraryMutation(text(R.string.service_delete_playlist)) {
             repository.deletePlaylist(playlistId)
         }
@@ -1551,7 +1558,64 @@ class NoteCastService : Service() {
         }
     }
 
+    fun addDeviceFilesToPlaylist(playlistId: String, uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        postMessage(text(R.string.service_adding_device_files))
+        serviceScope.launch(libraryDispatcher) {
+            try {
+                val mutation = repository.addDeviceFilesToPlaylist(playlistId, uris)
+                val prepared = prepareLibrarySnapshot(mutation.snapshot)
+                val selectedSources = uris.mapTo(HashSet()) { it.toString() }
+                val availableIds = mutation.snapshot.linkedFiles
+                    .filter { it.sourceUri in selectedSources }.mapTo(HashSet()) { it.id }
+                withContext(Dispatchers.Main) {
+                    _state.update { it.copy(unavailableLinkedFileIds = it.unavailableLinkedFileIds - availableIds) }
+                    publishLibrary(prepared, text(R.string.service_add_files_to_playlist, mutation.value.size))
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                withContext(Dispatchers.Main) {
+                    postMessage(text(R.string.service_device_files_failed, unknownError(error)))
+                }
+            }
+        }
+    }
+
+    fun locatePlaylistFile(itemId: String, uri: Uri) {
+        stopPlaybackIfUsing(itemId)
+        serviceScope.launch(libraryDispatcher) {
+            try {
+                val prepared = prepareLibrarySnapshot(repository.relinkPlaylistFile(itemId, uri))
+                withContext(Dispatchers.Main) {
+                    _state.update {
+                        it.copy(
+                            unavailableLinkedFileIds = it.unavailableLinkedFileIds - itemId,
+                            playback = if (it.playback.currentItemId == itemId && it.playback.mode == PlaybackMode.Error) {
+                                PlaybackUiState()
+                            } else it.playback
+                        )
+                    }
+                    publishLibrary(prepared, text(R.string.service_playlist_updated))
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                withContext(Dispatchers.Main) {
+                    postMessage(text(R.string.service_relink_failed, unknownError(error)))
+                }
+            }
+        }
+    }
+
     fun removeFromPlaylist(playlistId: String, index: Int) {
+        // A running queue owns its item list. Stop before dropping a link that the queue
+        // could still read, since removing its last reference also releases source access.
+        val itemId = libraryPlaylistsById[playlistId]?.itemIds?.getOrNull(index)
+        if (itemId != null && libraryFilesById[itemId]?.sourceUri != null &&
+            _state.value.playback.playlistId == playlistId) {
+            stopPlayback(userRequested = false)
+        }
         launchLibraryMutation(text(R.string.service_remove_from_playlist)) {
             repository.removeFromPlaylist(playlistId, index)
         }
@@ -1569,7 +1633,7 @@ class NoteCastService : Service() {
             runCatching {
                 contentResolver.openOutputStream(uri).use { output ->
                     requireNotNull(output) { "Could not open export destination." }
-                    repository.fileFor(item).inputStream().use { input -> input.copyTo(output) }
+                    output.write(repository.readMidiBytes(item))
                 }
             }.onSuccess {
                 withContext(Dispatchers.Main) { postMessage(text(R.string.service_exported_title, playbackTitle(item))) }
@@ -1581,9 +1645,11 @@ class NoteCastService : Service() {
 
     fun shareMidiFileIntent(itemId: String): Intent? {
         val item = libraryFilesById[itemId] ?: return null
-        val file = repository.fileFor(item)
-        if (!file.exists()) return null
-        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+        val uri = item.sourceUri?.let(Uri::parse) ?: run {
+            val file = repository.fileFor(item)
+            if (!file.exists()) return null
+            FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+        }
         return Intent(Intent.ACTION_SEND).apply {
             type = "audio/midi"
             putExtra(Intent.EXTRA_STREAM, uri)
@@ -3483,6 +3549,25 @@ class NoteCastService : Service() {
             completedNormally = true
         } catch (cancelled: CancellationException) {
             throw cancelled
+        } catch (missing: MidiRepository.LinkedMidiUnavailableException) {
+            if (isCurrentPlayback(generation)) {
+                withContext(Dispatchers.Main) {
+                    val item = libraryFilesById[missing.itemId]
+                    val title = item?.let(::playbackTitle) ?: _state.value.playback.currentTitle.orEmpty()
+                    val message = text(R.string.service_linked_file_unavailable, title)
+                    _state.update {
+                        val playback = it.playback.copy(mode = PlaybackMode.Error, error = message)
+                        it.copy(
+                            unavailableLinkedFileIds = it.unavailableLinkedFileIds + missing.itemId,
+                            playback = playback,
+                            playbackChannels = emptyList(),
+                            lastPlayback = playback.toLastPlaybackSnapshot(emptyList()),
+                            lastMessage = message
+                        )
+                    }
+                    updatePlaybackSurfaces(updateNotification = true)
+                }
+            }
         } catch (io: IOException) {
             if (isCurrentPlayback(generation)) {
                 withContext(Dispatchers.Main) {
@@ -3711,6 +3796,27 @@ class NoteCastService : Service() {
         item: MidiLibraryItem,
         settings: AppSettings
     ): PreparedPlaybackData = withContext(Dispatchers.IO) {
+        // Providers may not expose reliable size or modification metadata. Read links afresh
+        // on each play so edits, lost access, and a located replacement cannot hit a stale cache.
+        val currentItem = libraryFilesById[item.id] ?: item
+        if (currentItem.sourceUri != null) {
+            val parsed = try {
+                MidiFileParser.parse(repository.readMidiBytes(currentItem), currentItem.title)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: MidiRepository.LinkedMidiUnavailableException) {
+                throw error
+            } catch (error: Exception) {
+                throw MidiRepository.LinkedMidiUnavailableException(currentItem.id, error)
+            }
+            withContext(Dispatchers.Main) {
+                _state.update { it.copy(unavailableLinkedFileIds = it.unavailableLinkedFileIds - currentItem.id) }
+            }
+            return@withContext PreparedPlaybackData(
+                sequence = prepareSequence(parsed, settings),
+                channels = parsed.playbackChannelInfos()
+            )
+        }
         val file = HardwareTestHooks.playbackFile(item.id) ?: repository.fileFor(item)
         val key = PreparedSequenceCacheKey(
             itemId = item.id,
@@ -3721,7 +3827,7 @@ class NoteCastService : Service() {
             tempoPercent = settings.tempoPercent.coerceIn(50, 150),
             transposeSemitones = settings.transposeSemitones,
             excludeDrumChannelFromTranspose = settings.excludeDrumChannelFromTranspose,
-            channelSignature = settings.channelControls.cacheSignature(),
+            channelSignature = settings.channelControlsForSong(item.id).cacheSignature(),
             instrumentOverrideSignature = settings.instrumentOverrideSignatureForSong(item.id),
             channelAssignmentSignature = settings.channelAssignmentSignatureForSong(item.id),
             acousticPianoInputChannel = settings.acousticPianoInputChannel.coerceIn(1, 16),
@@ -3861,11 +3967,11 @@ class NoteCastService : Service() {
         if (status !in 0x80..0xEF) return data
         val encodedChannel = (status and 0x0F) + 1
         val sourceChannel = message.sourceChannel?.takeIf { it in 1..16 } ?: encodedChannel
-        val instrumentOverride = appSettings.effectiveInstrumentOverrideForSong(
-            _state.value.playback.currentItemId, sourceChannel
-        )
-        val control = appSettings.channelControls.channelControl(sourceChannel)
-        val soloActive = appSettings.channelControls.any { it.solo }
+        val songId = _state.value.playback.currentItemId
+        val instrumentOverride = appSettings.effectiveInstrumentOverrideForSong(songId, sourceChannel)
+        val controls = appSettings.channelControlsForSong(songId)
+        val control = controls.channelControl(sourceChannel)
+        val soloActive = controls.any { it.solo }
         val outputChannel = if (message.destinationResolved) {
             encodedChannel
         } else {
@@ -4306,7 +4412,7 @@ class NoteCastService : Service() {
         } else {
             emptyList()
         }
-        val controls = settings.channelControls.normalizedControls()
+        val controls = settings.channelControlsForSong(songId).normalizedControls()
         val soloActive = controls.values.any { control -> control.solo }
         val soloedPianoOutputs = if (soloActive && foldedOutputs.isNotEmpty()) {
             pianoSourceChannels(settings, songId)
@@ -5096,19 +5202,28 @@ class NoteCastService : Service() {
     private fun String.urlEncoded(): String = URLEncoder.encode(this, Charsets.UTF_8.name())
 
     private fun prepareLibrarySnapshot(snapshot: LibrarySnapshot): PreparedLibrarySnapshot {
-        if (preparedFilesSource !== snapshot.files) {
+        if (preparedFilesSource !== snapshot.files || preparedLinkedFilesSource !== snapshot.linkedFiles) {
+            if (preparedFilesSource !== snapshot.files) {
+                preparedFiles = snapshot.files.sortedByDescending { file -> file.importedAtMs }
+            }
             preparedFilesSource = snapshot.files
-            preparedFiles = snapshot.files.sortedByDescending { file -> file.importedAtMs }
-            preparedFilesById = snapshot.files.associateBy { file -> file.id }
+            preparedLinkedFilesSource = snapshot.linkedFiles
+            preparedFilesById = (snapshot.files + snapshot.linkedFiles).associateBy { file -> file.id }
         }
         if (preparedPlaylistsSource !== snapshot.playlists) {
             preparedPlaylistsSource = snapshot.playlists
             preparedPlaylists = snapshot.playlists.sortedBy { playlist -> playlist.createdAtMs }
             preparedPlaylistsById = snapshot.playlists.associateBy { playlist -> playlist.id }
         }
+        val readableUris = contentResolver.persistedUriPermissions
+            .filter { it.isReadPermission }.mapTo(HashSet()) { it.uri.toString() }
+        val unavailableLinkedIds = snapshot.linkedFiles.filter { it.sourceUri !in readableUris }
+            .mapTo(HashSet()) { it.id }
         return PreparedLibrarySnapshot(
             publicationId = ++nextLibraryPublicationId,
             files = preparedFiles,
+            linkedFiles = snapshot.linkedFiles,
+            unavailableLinkedFileIds = unavailableLinkedIds,
             playlists = preparedPlaylists,
             filesById = preparedFilesById,
             playlistsById = preparedPlaylistsById
@@ -5124,6 +5239,9 @@ class NoteCastService : Service() {
         _state.update {
             it.copy(
                 files = prepared.files,
+                linkedFiles = prepared.linkedFiles,
+                unavailableLinkedFileIds = prepared.unavailableLinkedFileIds +
+                    it.unavailableLinkedFileIds.filter { id -> prepared.filesById[id]?.sourceUri != null },
                 playlists = prepared.playlists,
                 libraryError = null,
                 lastMessage = message
@@ -6396,7 +6514,7 @@ class NoteCastService : Service() {
         if (!connection.connected) return
         if (!isAndroidMidiConnectionId(connection.address) && !isBluetoothEnabled()) return
         val port = midiInputPort ?: return
-        val controls = appSettings.channelControls.normalizedControls()
+        val controls = appSettings.channelControlsForSong(_state.value.playback.currentItemId).normalizedControls()
         val soloActive = controls.values.any { it.solo }
         val now = System.nanoTime()
         try {

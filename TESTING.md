@@ -201,6 +201,17 @@ Use at least one expressive player-piano roll and one dense classical MIDI file 
 4. Pedal-only channels can drive the selected acoustic piano input channel.
 5. Channel 3 is treated as piano-only only when it carries pedal/controller data without instrument note events.
 
+### Per-song channel mixes
+
+Use two MIDI files with different instruments sharing a source channel, such as an oboe on channel 3 in song A and a saxophone on channel 3 in song B.
+
+1. Play song A, lower channel 3 in the mixer, and mute another part. Close the mixer without any Save action. Play song B and verify it retains the default mix; give it a different channel 3 level and Solo selection in Advanced MIDI.
+2. Switch A → B → A, including through a playlist, and verify each song restores its own volume, mute, and solo selections in both the controls and MIDI output. Repeat with Legacy volume scaling and Standard MIDI volume, using separate output channels for independent CC7 levels.
+3. Close and reopen the app, replay both songs, and verify their mixes persist. Rename song A and add it to another playlist; its mix should follow it. Repeat with a linked playlist track.
+4. Change a mix while paused, then seek and resume. Verify the saved mix applies and muted parts do not leave held notes or pedals active.
+5. Choose **Reset song mix** in the mixer, then repeat through Advanced MIDI. Verify only the active song returns to the current default channel volumes, mutes, and solos, immediately and after restarting the app. Its instrument/output assignments and the other song's mix must remain intact.
+6. With playback stopped, change default channel controls in Advanced MIDI. Verify an unedited or reset song uses the new defaults while saved mixes remain unchanged. Main Volume should still affect all songs.
+
 ### Pedal routing with Mute and Solo
 
 Run `./gradlew :app:testDebugUnitTest --tests '*NoteCastPedalRoutingTest'` for the service regressions. Verify the following with a MIDI monitor and the receiving instrument before release:

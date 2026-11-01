@@ -187,11 +187,14 @@ import com.alexanderpeppe.pianobeam.data.displayTitle
 import com.alexanderpeppe.pianobeam.data.formatClockTime
 import com.alexanderpeppe.pianobeam.data.formatDuration
 import com.alexanderpeppe.pianobeam.data.channelAssignmentsForSong
+import com.alexanderpeppe.pianobeam.data.channelControlsForSong
 import com.alexanderpeppe.pianobeam.data.instrumentOverridesForSong
 import com.alexanderpeppe.pianobeam.data.withClearedSongChannelAssignments
 import com.alexanderpeppe.pianobeam.data.withClearedSongInstrumentOverrides
 import com.alexanderpeppe.pianobeam.data.withSongChannelAssignment
+import com.alexanderpeppe.pianobeam.data.withSongChannelControl
 import com.alexanderpeppe.pianobeam.data.withSongInstrumentOverride
+import com.alexanderpeppe.pianobeam.ui.settings.SongMixControl
 import com.alexanderpeppe.pianobeam.midi.GeneralMidi
 import com.alexanderpeppe.pianobeam.midi.MidiChannelRouter
 import com.alexanderpeppe.pianobeam.net.ApsNetworkStatus
@@ -486,6 +489,8 @@ private data class LibraryPlaybackUiState(
 @Immutable
 private data class LibraryPaneUiState(
     val files: List<MidiLibraryItem> = emptyList(),
+    val linkedFiles: List<MidiLibraryItem> = emptyList(),
+    val unavailableLinkedFileIds: Set<String> = emptySet(),
     val playlists: List<MidiPlaylist> = emptyList(),
     val importState: ImportUiState = ImportUiState(),
     val connected: Boolean = false,
@@ -497,6 +502,8 @@ private data class LibraryPaneUiState(
 private fun AppUiState.toLibraryPaneUiState(): LibraryPaneUiState =
     LibraryPaneUiState(
         files = files,
+        linkedFiles = linkedFiles,
+        unavailableLinkedFileIds = unavailableLinkedFileIds,
         playlists = playlists,
         importState = importState,
         connected = connection.connected,
@@ -536,11 +543,13 @@ private fun NoteCastApp(
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     var showReadingOverlay by remember { mutableStateOf(false) }
     var showAlbumArtwork by rememberSaveable { mutableStateOf(false) }
-    val artworkFile = remember(state.playback.currentItemId, state.files) {
+    val artworkFile = remember(state.playback.currentItemId, state.files, state.linkedFiles) {
         state.playback.currentItemId?.let(service::artworkFileFor)
     }
     val libraryPaneState = remember(
         state.files,
+        state.linkedFiles,
+        state.unavailableLinkedFileIds,
         state.playlists,
         state.importState,
         state.connection.connected,
@@ -598,7 +607,7 @@ private fun NoteCastApp(
             showConnector = false
         }
     }
-    LaunchedEffect(state.playback.currentItemId, state.playback.playlistId, state.files, state.playlists) {
+    LaunchedEffect(state.playback.currentItemId, state.playback.playlistId, state.files, state.linkedFiles, state.playlists) {
         val playingItemId = state.playback.currentItemId
         val playlistId = state.playback.playlistId
         if (playingItemId != null && playlistId != null) {
@@ -627,13 +636,13 @@ private fun NoteCastApp(
             showReadingOverlay = false
         }
     }
-    LaunchedEffect(state.files, state.playlists) {
+    LaunchedEffect(state.files, state.linkedFiles, state.playlists) {
         val selectedStillExists = when (selectedKind) {
             SELECTION_PLAYLIST -> state.playlists.any { it.id == selectedId }
             SELECTION_PLAYLIST_TRACK -> selectedId.playlistTrackSelection()?.let { (playlistId, index) ->
                 val playlist = state.playlists.firstOrNull { it.id == playlistId }
                 val itemId = playlist?.itemIds?.getOrNull(index)
-                itemId != null && state.files.any { it.id == itemId }
+                itemId != null && (state.files.any { it.id == itemId } || state.linkedFiles.any { it.id == itemId })
             } == true
             else -> state.files.any { it.id == selectedId }
         }
@@ -862,8 +871,14 @@ private fun NoteCastApp(
     }
 
     if (showSettings) {
+        val currentSongId = state.playback.currentItemId?.takeIf { itemId ->
+            state.files.any { it.id == itemId } || state.linkedFiles.any { it.id == itemId }
+        }
         SettingsDialog(
             settings = settings,
+            currentSongId = currentSongId,
+            currentSongTitle = state.playback.currentTitle,
+            isSongPreview = state.playback.isActive && currentSongId == null,
             libraryFileCount = state.files.size,
             playlists = state.playlists,
             preferredDeviceName = state.connection.rememberedDeviceName,
@@ -972,6 +987,18 @@ private fun LibraryPane(
     settings: AppSettings,
     modifier: Modifier = Modifier
 ) {
+    var pendingDevicePlaylistId by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingLocateItemId by rememberSaveable { mutableStateOf<String?>(null) }
+    val deviceFilesLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        val playlistId = pendingDevicePlaylistId
+        pendingDevicePlaylistId = null
+        if (playlistId != null && uris.isNotEmpty()) service.addDeviceFilesToPlaylist(playlistId, uris)
+    }
+    val locateFileLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val itemId = pendingLocateItemId
+        pendingLocateItemId = null
+        if (itemId != null && uri != null) service.locatePlaylistFile(itemId, uri)
+    }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         service.importMidiFiles(uris)
     }
@@ -1019,6 +1046,10 @@ private fun LibraryPane(
         it.sourceFiles === state.files && it.titleSource == titleSource
     }
     val filesById = midiFileIndex?.takeIf { it.sourceFiles === state.files }?.filesById.orEmpty()
+    val playlistFiles = remember(state.files, state.linkedFiles) { state.files + state.linkedFiles }
+    val playlistFilesById = remember(filesById, state.linkedFiles) {
+        filesById + state.linkedFiles.associateBy { it.id }
+    }
     val selectedFileIdSet = remember(selectedFileIds) { selectedFileIds.toSet() }
     val selectedFileItems = remember(filesById, selectedFileIds) {
         selectedFileIds.mapNotNull(filesById::get)
@@ -1121,9 +1152,9 @@ private fun LibraryPane(
         midiFileIndex = index
     }
 
-    LaunchedEffect(state.playlists, state.files) {
+    LaunchedEffect(state.playlists, playlistFiles) {
         val playlistsSnapshot = state.playlists
-        val filesSnapshot = state.files
+        val filesSnapshot = playlistFiles
         playlistSearchIndex = withContext(Dispatchers.Default) {
             buildPlaylistSearchIndex(playlistsSnapshot, filesSnapshot)
         }
@@ -1146,14 +1177,14 @@ private fun LibraryPane(
         }
     }
 
-    LaunchedEffect(showPlaylistSearch, state.playlists, playlistQuery, playlistSearchIndex) {
+    LaunchedEffect(showPlaylistSearch, state.playlists, playlistFiles, playlistQuery, playlistSearchIndex) {
         val query = playlistQuery
         if (!showPlaylistSearch || query.isBlank()) {
             if (!showPlaylistSearch) playlistQuery = ""
             visiblePlaylists = state.playlists
         } else {
             val index = playlistSearchIndex?.takeIf {
-                it.sourcePlaylists === state.playlists && it.sourceFiles === state.files
+                it.sourcePlaylists === state.playlists && it.sourceFiles === playlistFiles
             } ?: return@LaunchedEffect
             delay(MIDI_SEARCH_DEBOUNCE_MS)
             visiblePlaylists = withContext(Dispatchers.Default) { index.filter(query) }
@@ -1385,6 +1416,11 @@ private fun LibraryPane(
                                 onSelect = { onSelectPlaylist(playlist.id) },
                                 onToggle = { expandedPlaylists[playlist.id] = !expanded },
                                 onAddFiles = { addFilesPlaylistId = playlist.id },
+                                onAddDeviceFiles = {
+                                    pendingDevicePlaylistId = playlist.id
+                                    expandedPlaylists[playlist.id] = true
+                                    deviceFilesLauncher.launch(arrayOf("*/*"))
+                                },
                                 onPlaySequential = {
                                     onSelectPlaylist(playlist.id)
                                     service.playPlaylist(playlist.id, shuffled = false)
@@ -1435,7 +1471,7 @@ private fun LibraryPane(
                                 contentType = { "playlist-track" }
                             ) { index ->
                                 val itemId = playlist.itemIds[index]
-                                val item = filesById[itemId]
+                                val item = playlistFilesById[itemId]
                                 val trackBoundsKey = "playlist-track-${playlist.id}-$index-$itemId"
                                 DisposableEffect(trackBoundsKey) {
                                     onDispose { playlistBounds.remove(trackBoundsKey) }
@@ -1444,6 +1480,7 @@ private fun LibraryPane(
                                     playlist = playlist,
                                     item = item,
                                     titleSource = titleSource,
+                                    unavailable = itemId in state.unavailableLinkedFileIds,
                                     index = index,
                                     selected = selectedPlaylistTrack == index,
                                     playlistSelected = playlistSelected,
@@ -1454,6 +1491,10 @@ private fun LibraryPane(
                                     onSelectTrack = { item?.let { onSelectPlaylistTrack(playlist.id, index, it.id) } },
                                     onMove = { direction -> service.movePlaylistItem(playlist.id, index, direction) },
                                     onRemove = { service.removeFromPlaylist(playlist.id, index) },
+                                    onLocateFile = {
+                                        pendingLocateItemId = itemId
+                                        locateFileLauncher.launch(arrayOf("*/*"))
+                                    },
                                     modifier = Modifier.onGloballyPositioned { coordinates ->
                                         val next = PlaylistDropBound(playlist.id, coordinates.boundsInRoot())
                                         if (playlistBounds[trackBoundsKey] != next) {
@@ -1747,6 +1788,12 @@ private fun LibraryPane(
                 titleSource = titleSource,
                 cachedFileIndex = currentMidiFileIndex,
                 onDismiss = { addFilesPlaylistId = null },
+                onAddDeviceFiles = {
+                    pendingDevicePlaylistId = playlist.id
+                    expandedPlaylists[playlist.id] = true
+                    addFilesPlaylistId = null
+                    deviceFilesLauncher.launch(arrayOf("*/*"))
+                },
                 onAdd = { itemIds ->
                     service.addToPlaylist(playlist.id, itemIds)
                     addFilesPlaylistId = null
@@ -3361,6 +3408,7 @@ private fun PlaylistFolderHeader(
     onSelect: () -> Unit,
     onToggle: () -> Unit,
     onAddFiles: () -> Unit,
+    onAddDeviceFiles: () -> Unit,
     onPlaySequential: () -> Unit,
     onPlayShuffle: () -> Unit,
     onRename: () -> Unit,
@@ -3428,6 +3476,14 @@ private fun PlaylistFolderHeader(
                         Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.cd_playlist_actions))
                     }
                     DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.action_add_files_from_device)) },
+                            leadingIcon = { Icon(Icons.Default.FolderOpen, contentDescription = null) },
+                            onClick = {
+                                showMenu = false
+                                onAddDeviceFiles()
+                            }
+                        )
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.action_add_files)) },
                             leadingIcon = { Icon(Icons.Default.Add, contentDescription = null) },
@@ -3504,6 +3560,7 @@ private fun PlaylistFolderTrackRow(
     playlist: MidiPlaylist,
     item: MidiLibraryItem?,
     titleSource: SongTitleSource,
+    unavailable: Boolean,
     index: Int,
     selected: Boolean,
     playlistSelected: Boolean,
@@ -3514,6 +3571,7 @@ private fun PlaylistFolderTrackRow(
     onSelectTrack: () -> Unit,
     onMove: (Int) -> Unit,
     onRemove: () -> Unit,
+    onLocateFile: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val playlistColor = playlist.colorHex.toPlaylistColor()
@@ -3529,12 +3587,14 @@ private fun PlaylistFolderTrackRow(
                 index = index,
                 item = item,
                 titleSource = titleSource,
+                unavailable = unavailable,
                 selected = selected,
                 isFirst = isFirst,
                 isLast = isLast,
                 onSelect = onSelectTrack,
                 onMove = { _, direction -> onMove(direction) },
-                onRemove = { onRemove() }
+                onRemove = { onRemove() },
+                onLocateFile = onLocateFile
             )
         }
     }
@@ -3557,12 +3617,14 @@ private fun PlaylistTrackRow(
     index: Int,
     item: MidiLibraryItem?,
     titleSource: SongTitleSource,
+    unavailable: Boolean,
     selected: Boolean,
     isFirst: Boolean,
     isLast: Boolean,
     onSelect: () -> Unit,
     onMove: (Int, Int) -> Unit,
-    onRemove: (Int) -> Unit
+    onRemove: (Int) -> Unit,
+    onLocateFile: () -> Unit
 ) {
     val rowShape = RoundedCornerShape(4.dp)
     val rowColor = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent
@@ -3578,7 +3640,23 @@ private fun PlaylistTrackRow(
         Text("${index + 1}.", modifier = Modifier.width(28.dp), fontWeight = FontWeight.SemiBold)
         Column(Modifier.weight(1f)) {
             Text(item?.displayTitle(titleSource) ?: stringResource(R.string.library_missing_midi_file), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(item?.durationUs?.formatDuration() ?: "--:--", style = MaterialTheme.typography.bodySmall)
+            val detail = when {
+                item?.sourceUri != null && unavailable -> stringResource(R.string.playlist_linked_file_unavailable, item.originalName)
+                item?.sourceUri != null -> stringResource(R.string.playlist_linked_file_details, item.originalName, item.durationUs.formatDuration())
+                else -> item?.durationUs?.formatDuration() ?: "--:--"
+            }
+            Text(
+                detail,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (unavailable) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (item?.sourceUri != null) {
+            IconButton(onClick = onLocateFile, modifier = Modifier.size(34.dp)) {
+                Icon(Icons.Default.FolderOpen, contentDescription = stringResource(R.string.action_locate_file))
+            }
         }
         IconButton(onClick = { onMove(index, -1) }, enabled = !isFirst, modifier = Modifier.size(34.dp)) {
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = stringResource(R.string.cd_move_up), modifier = Modifier.graphicsLayer(rotationZ = -90f))
@@ -3753,7 +3831,10 @@ private fun TransportBar(
         SELECTION_PLAYLIST_TRACK -> selectedId.playlistTrackSelection()?.let { (playlistId, index) ->
             val playlist = state.playlists.firstOrNull { it.id == playlistId }
             val itemId = playlist?.itemIds?.getOrNull(index)
-            itemId?.let { id -> state.files.firstOrNull { it.id == id }?.displayTitle(settings.songTitleSource) }
+            itemId?.let { id ->
+                (state.files.firstOrNull { it.id == id } ?: state.linkedFiles.firstOrNull { it.id == id })
+                    ?.displayTitle(settings.songTitleSource)
+            }
         }
         else -> state.files.firstOrNull { it.id == selectedId }?.displayTitle(settings.songTitleSource)
     }
@@ -4052,7 +4133,9 @@ private fun VolumeMixerDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    val currentSongId = state.playback.currentItemId?.takeIf { itemId -> state.files.any { it.id == itemId } }
+    val currentSongId = state.playback.currentItemId?.takeIf { itemId ->
+        state.files.any { it.id == itemId } || state.linkedFiles.any { it.id == itemId }
+    }
     val songInstrumentOverrides = settings.instrumentOverridesForSong(currentSongId)
     val songChannelAssignments = settings.channelAssignmentsForSong(currentSongId)
     val rows = remember(
@@ -4133,6 +4216,17 @@ private fun VolumeMixerDialog(
                             enabled = state.connection.connected,
                             onVolumeChange = service::setVolume
                         )
+                    }
+                    if (rows.isNotEmpty()) {
+                        item {
+                            SongMixControl(
+                                settings = settings,
+                                songId = currentSongId,
+                                songTitle = state.playback.currentTitle,
+                                isSongPreview = currentSongId == null,
+                                onSettingsChange = onSettingsChange
+                            )
+                        }
                     }
                     if (settings.mergeAllInstrumentsToPianoChannel) {
                         item {
@@ -4254,10 +4348,13 @@ private fun MixerChannelRow(
     settings: AppSettings,
     onSettingsChange: (AppSettings) -> Unit
 ) {
-    val channels = listOf(row.channel)
-    val controls = channels.map { settings.channelControls.controlForChannel(it) }
-    val volumePercent = controls.map { it.volumePercent.coerceIn(0, 100) }.average().roundToInt().coerceIn(0, 100)
-    val muted = controls.all { it.muted }
+    val control = settings.channelControlsForSong(currentSongId).controlForChannel(row.channel)
+    val volumePercent = control.volumePercent.coerceIn(0, 100)
+    val muted = control.muted
+    fun updateControl(updated: MidiChannelControl) {
+        val songId = currentSongId ?: return
+        onSettingsChange(settings.withSongChannelControl(songId, updated))
+    }
     var showInfo by remember { mutableStateOf(false) }
     var showInstrumentMenu by remember { mutableStateOf(false) }
     var showOutputChannelMenu by remember { mutableStateOf(false) }
@@ -4325,14 +4422,9 @@ private fun MixerChannelRow(
                 Text("${volumePercent}%", style = MaterialTheme.typography.bodyMedium)
                 Checkbox(
                     checked = muted,
+                    enabled = currentSongId != null,
                     onCheckedChange = { checked ->
-                        onSettingsChange(
-                            settings.copy(
-                                channelControls = settings.channelControls.updateChannels(channels) {
-                                    it.copy(muted = checked)
-                                }
-                            )
-                        )
+                        updateControl(control.copy(muted = checked))
                     }
                 )
                 Text(stringResource(R.string.label_mute), style = MaterialTheme.typography.bodySmall)
@@ -4385,16 +4477,10 @@ private fun MixerChannelRow(
                 value = volumePercent.toFloat(),
                 onValueChange = { value ->
                     val cleanValue = value.roundToInt().coerceIn(0, 100)
-                    onSettingsChange(
-                        settings.copy(
-                            channelControls = settings.channelControls.updateChannels(channels) {
-                                it.copy(volumePercent = cleanValue)
-                            }
-                        )
-                    )
+                    updateControl(control.copy(volumePercent = cleanValue))
                 },
                 valueRange = 0f..100f,
-                enabled = !(
+                enabled = currentSongId != null && !(
                     settings.mergeAllInstrumentsToPianoChannel &&
                         settings.volumeControlMode == VolumeControlMode.StandardMidiVolume
                 ),
@@ -4743,17 +4829,6 @@ private fun List<MidiChannelControl>.controlForChannel(channel: Int): MidiChanne
             volumePercent = control.volumePercent.coerceIn(0, 100)
         )
     } ?: MidiChannelControl(channel = channel)
-
-private fun List<MidiChannelControl>.updateChannels(
-    channels: List<Int>,
-    transform: (MidiChannelControl) -> MidiChannelControl
-): List<MidiChannelControl> {
-    val byChannel = associateBy { it.channel }.toMutableMap()
-    channels.filter { it in 1..16 }.forEach { channel ->
-        byChannel[channel] = transform(byChannel[channel] ?: MidiChannelControl(channel = channel)).copy(channel = channel)
-    }
-    return (1..16).map { channel -> byChannel[channel] ?: MidiChannelControl(channel = channel) }
-}
 
 @Composable
 private fun ConnectionPill(state: AppUiState, onClick: () -> Unit) {
@@ -6099,6 +6174,7 @@ private fun AddFilesToPlaylistDialog(
     titleSource: SongTitleSource,
     cachedFileIndex: MidiFileIndex?,
     onDismiss: () -> Unit,
+    onAddDeviceFiles: () -> Unit,
     onAdd: (List<String>) -> Unit
 ) {
     val selected = remember(playlist.id) { LinkedHashSet<String>() }
@@ -6184,7 +6260,7 @@ private fun AddFilesToPlaylistDialog(
                 tonalElevation = 6.dp
             ) {
                 Column(
-                    modifier = Modifier.padding(16.dp),
+                    modifier = Modifier.padding(16.dp).heightIn(max = maxHeight - 32.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -6209,6 +6285,22 @@ private fun AddFilesToPlaylistDialog(
                             Icon(Icons.Default.Close, contentDescription = stringResource(R.string.cd_close))
                         }
                     }
+                    FilledTonalButton(onClick = onAddDeviceFiles, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.FolderOpen, contentDescription = null)
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(stringResource(R.string.action_add_files_from_device))
+                            Text(
+                                stringResource(R.string.playlist_device_files_help),
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
+                    Text(
+                        stringResource(R.string.playlist_add_from_library),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     OutlinedTextField(
                         value = query,
                         onValueChange = { query = it },
@@ -6242,7 +6334,8 @@ private fun AddFilesToPlaylistDialog(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 144.dp),
+                                .weight(1f, fill = false)
+                                .heightIn(min = 72.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
@@ -6255,6 +6348,7 @@ private fun AddFilesToPlaylistDialog(
                             columns = GridCells.Fixed(columns),
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .weight(1f, fill = false)
                                 .heightIn(max = listMaxHeight),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalArrangement = Arrangement.spacedBy(2.dp)

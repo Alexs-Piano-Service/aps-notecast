@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="action_add_files_from_device">从设备添加文件</string>
+    <string name="playlist_device_files_help">文件将保留在当前位置。</string>
+    <string name="playlist_add_from_library">从曲库添加</string>
+    <string name="playlist_linked_file_details">%1$s · %2$s · 已链接的文件</string>
+    <string name="playlist_linked_file_unavailable">文件不可用 · %1$s</string>
+    <string name="action_locate_file">查找文件</string>
+</resources>

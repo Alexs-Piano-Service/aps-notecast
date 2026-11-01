@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="song_mix_saved_automatically">Der Kanalmix für %1$s wird automatisch gespeichert.</string>
+    <string name="song_mix_defaults_notice">Standard-Kanalmix. Gilt für Titel ohne gespeicherten Mix.</string>
+    <string name="song_mix_import_notice">Importiere diesen Titel, um seinen Kanalmix zu speichern.</string>
+    <string name="song_mix_reset">Titelmix zurücksetzen</string>
+    <string name="song_mix_reset_description">Stellt die Standardeinstellungen für Kanallautstärke, Stummschaltung und Solo für diesen Titel wieder her.</string>
+</resources>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="action_add_files_from_device">Dateien vom Gerät hinzufügen</string>
+    <string name="playlist_device_files_help">Die Dateien bleiben an ihrem bisherigen Speicherort.</string>
+    <string name="playlist_add_from_library">Aus der Bibliothek</string>
+    <string name="playlist_linked_file_details">%1$s · %2$s · Verknüpfte Datei</string>
+    <string name="playlist_linked_file_unavailable">Datei nicht verfügbar · %1$s</string>
+    <string name="action_locate_file">Datei suchen</string>
+</resources>

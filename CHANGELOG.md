@@ -6,6 +6,8 @@ All notable changes to APS NoteCast are documented here.
 
 ### Added
 
+- Channel volume, mute, and solo changes now save automatically per library song or linked playlist track and return on future playback and app restarts, without modifying MIDI files. The mixer and Advanced MIDI settings show which song is being adjusted and offer Reset song mix to restore its defaults; idle Advanced MIDI controls retain the default mix for songs without saved settings.
+- Playlists can add MIDI files directly from the device picker as saved links, without copying them into the general library. Linked tracks keep their playlist positions when unavailable and can be repaired with Locate file; backups retain link metadata.
 - Song titles in Settings → Library can use saved MIDI titles or import filenames, applying to existing imports, playlist rows, alphabetical sorting, and playback controls without changing files or saved titles.
 
 ### Changed

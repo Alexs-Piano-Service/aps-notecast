@@ -47,11 +47,16 @@ import com.alexanderpeppe.pianobeam.data.PlaybackAdvanceMode
 import com.alexanderpeppe.pianobeam.data.RepeatMode
 import com.alexanderpeppe.pianobeam.data.SongTitleSource
 import com.alexanderpeppe.pianobeam.data.VolumeControlMode
+import com.alexanderpeppe.pianobeam.data.channelControlsForSong
+import com.alexanderpeppe.pianobeam.data.withSongChannelControl
 import kotlin.math.roundToInt
 
 @Composable
 fun SettingsDialog(
     settings: AppSettings,
+    currentSongId: String?,
+    currentSongTitle: String?,
+    isSongPreview: Boolean,
     libraryFileCount: Int,
     playlists: List<MidiPlaylist>,
     preferredDeviceName: String?,
@@ -74,6 +79,7 @@ fun SettingsDialog(
     var showPurgeLibraryConfirmation by rememberSaveable { mutableStateOf(false) }
     val libraryPlaylistCount = playlists.size
     val libraryHasItems = libraryFileCount > 0 || libraryPlaylistCount > 0
+    val channelControls = settings.channelControlsForSong(currentSongId)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -271,12 +277,28 @@ fun SettingsDialog(
                 }
 
                 if (showAdvancedMidi) {
-                    items(settings.channelControls.size) { index ->
-                        val control = settings.channelControls.getOrNull(index) ?: MidiChannelControl(channel = index + 1)
+                    item {
+                        SongMixControl(
+                            settings = settings,
+                            songId = currentSongId,
+                            songTitle = currentSongTitle,
+                            isSongPreview = isSongPreview,
+                            onSettingsChange = onSettingsChange
+                        )
+                    }
+                    items(channelControls.size) { index ->
+                        val control = channelControls.getOrNull(index) ?: MidiChannelControl(channel = index + 1)
                         ChannelControlRow(
                             control = control,
+                            enabled = !isSongPreview,
                             onControlChange = { updated ->
-                                onSettingsChange(settings.copy(channelControls = settings.channelControls.updatedChannel(updated)))
+                                onSettingsChange(
+                                    if (currentSongId != null) {
+                                        settings.withSongChannelControl(currentSongId, updated)
+                                    } else {
+                                        settings.copy(channelControls = settings.channelControls.updatedChannel(updated))
+                                    }
+                                )
                             }
                         )
                     }
@@ -675,7 +697,11 @@ private fun CycleRow(title: String, value: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ChannelControlRow(control: MidiChannelControl, onControlChange: (MidiChannelControl) -> Unit) {
+private fun ChannelControlRow(
+    control: MidiChannelControl,
+    enabled: Boolean,
+    onControlChange: (MidiChannelControl) -> Unit
+) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -684,15 +710,16 @@ private fun ChannelControlRow(control: MidiChannelControl, onControlChange: (Mid
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(stringResource(R.string.label_channel, control.channel), modifier = Modifier.width(52.dp), fontWeight = FontWeight.SemiBold, maxLines = 1)
-            Checkbox(checked = control.muted, onCheckedChange = { onControlChange(control.copy(muted = it)) })
+            Checkbox(checked = control.muted, enabled = enabled, onCheckedChange = { onControlChange(control.copy(muted = it)) })
             Text(stringResource(R.string.label_mute), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Checkbox(checked = control.solo, onCheckedChange = { onControlChange(control.copy(solo = it)) })
+            Checkbox(checked = control.solo, enabled = enabled, onCheckedChange = { onControlChange(control.copy(solo = it)) })
             Text(stringResource(R.string.label_solo), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.weight(1f))
             Text("${control.volumePercent}%", style = MaterialTheme.typography.bodySmall)
         }
         Slider(
             value = control.volumePercent.toFloat(),
+            enabled = enabled,
             onValueChange = { onControlChange(control.copy(volumePercent = it.roundToInt().coerceIn(0, 100))) },
             valueRange = 0f..100f,
             modifier = Modifier.fillMaxWidth()

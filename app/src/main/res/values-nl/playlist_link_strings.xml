@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="action_add_files_from_device">Bestanden van apparaat toevoegen</string>
+    <string name="playlist_device_files_help">De bestanden blijven op hun huidige locatie.</string>
+    <string name="playlist_add_from_library">Uit de bibliotheek</string>
+    <string name="playlist_linked_file_details">%1$s · %2$s · Gekoppeld bestand</string>
+    <string name="playlist_linked_file_unavailable">Bestand niet beschikbaar · %1$s</string>
+    <string name="action_locate_file">Bestand zoeken</string>
+</resources>

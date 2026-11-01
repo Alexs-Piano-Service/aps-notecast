@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="song_mix_saved_automatically">%1$s의 채널 믹스가 자동으로 저장됩니다.</string>
+    <string name="song_mix_defaults_notice">기본 채널 믹스입니다. 저장된 믹스가 없는 곡에 적용됩니다.</string>
+    <string name="song_mix_import_notice">채널 믹스를 저장하려면 이 곡을 가져오세요.</string>
+    <string name="song_mix_reset">곡 믹스 초기화</string>
+    <string name="song_mix_reset_description">이 곡의 채널 음량, 음소거 및 솔로를 기본 설정으로 복원합니다.</string>
+</resources>

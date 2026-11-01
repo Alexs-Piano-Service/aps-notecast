@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="song_mix_saved_automatically">%1$s 的通道混音会自动保存。</string>
+    <string name="song_mix_defaults_notice">默认通道混音。适用于尚未保存混音的歌曲。</string>
+    <string name="song_mix_import_notice">导入此歌曲以保存其通道混音。</string>
+    <string name="song_mix_reset">重置歌曲混音</string>
+    <string name="song_mix_reset_description">将此歌曲的通道音量、静音和独奏恢复为默认设置。</string>
+</resources>

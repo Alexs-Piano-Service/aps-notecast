@@ -93,6 +93,11 @@ data class SongChannelAssignments(
     val outputChannels: Map<Int, Int> = emptyMap()
 )
 
+data class SongChannelControls(
+    val songId: String,
+    val controls: List<MidiChannelControl> = defaultChannelControls()
+)
+
 const val DEFAULT_MIDI_LIBRARY_PAGE_SIZE = 75
 const val MIN_MIDI_LIBRARY_PAGE_SIZE = 50
 const val MAX_MIDI_LIBRARY_PAGE_SIZE = 500
@@ -130,11 +135,40 @@ data class AppSettings(
     val confirmDiscardRecording: Boolean = true,
     val songInstrumentOverrides: List<SongInstrumentOverrides> = emptyList(),
     val songChannelAssignments: List<SongChannelAssignments> = emptyList(),
+    val songChannelControls: List<SongChannelControls> = emptyList(),
     val batteryRecommendationDismissed: Boolean = false
 )
 
 fun defaultChannelControls(): List<MidiChannelControl> =
     (1..16).map { MidiChannelControl(channel = it) }
+
+/** Songs without a saved mix inherit the existing channel defaults. */
+fun AppSettings.channelControlsForSong(songId: String?): List<MidiChannelControl> =
+    songId
+        ?.takeIf { it.isNotBlank() }
+        ?.let { id -> songChannelControls.firstOrNull { it.songId == id }?.controls }
+        ?: channelControls
+
+fun AppSettings.withSongChannelControl(songId: String, control: MidiChannelControl): AppSettings {
+    val cleanSongId = songId.takeIf { it.isNotBlank() } ?: return this
+    if (control.channel !in 1..16) return this
+    val existing = channelControlsForSong(cleanSongId).associateBy { it.channel }
+    // Capture every channel on the first edit so later changes to defaults cannot
+    // alter a saved song, including a mix explicitly returned to neutral values.
+    val controls = (1..16).map { channel ->
+        val value = if (channel == control.channel) control else existing[channel] ?: MidiChannelControl(channel)
+        value.copy(volumePercent = value.volumePercent.coerceIn(0, 100))
+    }
+    return copy(
+        songChannelControls = (songChannelControls.filterNot { it.songId == cleanSongId } +
+            SongChannelControls(cleanSongId, controls)).sortedBy { it.songId }
+    )
+}
+
+fun AppSettings.withClearedSongChannelControls(songId: String): AppSettings {
+    val cleanSongId = songId.takeIf { it.isNotBlank() } ?: return this
+    return copy(songChannelControls = songChannelControls.filterNot { it.songId == cleanSongId })
+}
 
 fun AppSettings.instrumentOverridesForSong(songId: String?): Map<Int, Int> =
     songId

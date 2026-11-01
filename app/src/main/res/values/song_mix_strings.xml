@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="song_mix_saved_automatically">Channel mix for %1$s saves automatically.</string>
+    <string name="song_mix_defaults_notice">Default channel mix. Applies to songs without a saved mix.</string>
+    <string name="song_mix_import_notice">Import this song to save its channel mix.</string>
+    <string name="song_mix_reset">Reset song mix</string>
+    <string name="song_mix_reset_description">Restores default channel volumes, mutes, and solos for this song.</string>
+</resources>

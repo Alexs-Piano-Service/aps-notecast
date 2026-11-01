@@ -12,6 +12,7 @@ import com.alexanderpeppe.pianobeam.data.PedalValueMode
 import com.alexanderpeppe.pianobeam.data.PlaybackAdvanceMode
 import com.alexanderpeppe.pianobeam.data.RepeatMode
 import com.alexanderpeppe.pianobeam.data.SongChannelAssignments
+import com.alexanderpeppe.pianobeam.data.SongChannelControls
 import com.alexanderpeppe.pianobeam.data.SongInstrumentOverrides
 import com.alexanderpeppe.pianobeam.data.SongTitleSource
 import com.alexanderpeppe.pianobeam.data.VolumeControlMode
@@ -56,7 +57,8 @@ class AppSettingsStore(context: Context) {
             lockedInstrumentProgram = settings.lockedInstrumentProgram?.takeIf { it in 0..127 },
             channelControls = normalizedChannelControls(settings.channelControls),
             songInstrumentOverrides = normalizedSongInstrumentOverrides(settings.songInstrumentOverrides),
-            songChannelAssignments = normalizedSongChannelAssignments(settings.songChannelAssignments)
+            songChannelAssignments = normalizedSongChannelAssignments(settings.songChannelAssignments),
+            songChannelControls = normalizedSongChannelControls(settings.songChannelControls)
         )
         preferences.edit()
             .putString(KEY_THEME_MODE, cleanSettings.themeMode.preferenceValue)
@@ -94,6 +96,7 @@ class AppSettingsStore(context: Context) {
             .putBoolean(KEY_CONFIRM_DISCARD_RECORDING, cleanSettings.confirmDiscardRecording)
             .putString(KEY_SONG_INSTRUMENT_OVERRIDES, encodeSongInstrumentOverrides(cleanSettings.songInstrumentOverrides))
             .putString(KEY_SONG_CHANNEL_ASSIGNMENTS, encodeSongChannelAssignments(cleanSettings.songChannelAssignments))
+            .putString(KEY_SONG_CHANNEL_CONTROLS, encodeSongChannelControls(cleanSettings.songChannelControls))
             .putBoolean(KEY_BATTERY_RECOMMENDATION_DISMISSED, cleanSettings.batteryRecommendationDismissed)
             .also { editor ->
                 cleanSettings.channelControls.forEach { control ->
@@ -155,6 +158,7 @@ class AppSettingsStore(context: Context) {
             confirmDiscardRecording = preferences.getBoolean(KEY_CONFIRM_DISCARD_RECORDING, true),
             songInstrumentOverrides = decodeSongInstrumentOverrides(preferences.getString(KEY_SONG_INSTRUMENT_OVERRIDES, null)),
             songChannelAssignments = decodeSongChannelAssignments(preferences.getString(KEY_SONG_CHANNEL_ASSIGNMENTS, null)),
+            songChannelControls = decodeSongChannelControls(preferences.getString(KEY_SONG_CHANNEL_CONTROLS, null)),
             batteryRecommendationDismissed = preferences.getBoolean(KEY_BATTERY_RECOMMENDATION_DISMISSED, false)
         )
 
@@ -292,6 +296,59 @@ class AppSettingsStore(context: Context) {
         }.getOrElse { emptyList() }.let(::normalizedSongChannelAssignments)
     }
 
+    private fun normalizedSongChannelControls(songs: List<SongChannelControls>): List<SongChannelControls> =
+        songs.filter { it.songId.isNotBlank() }
+            .associateBy { it.songId }
+            .values
+            .map { it.copy(controls = normalizedChannelControls(it.controls)) }
+            .sortedBy { it.songId }
+
+    private fun encodeSongChannelControls(songs: List<SongChannelControls>): String =
+        JSONArray().also { array ->
+            normalizedSongChannelControls(songs).forEach { song ->
+                val controls = JSONArray()
+                song.controls.forEach { control ->
+                    controls.put(
+                        JSONObject()
+                            .put("channel", control.channel)
+                            .put("muted", control.muted)
+                            .put("solo", control.solo)
+                            .put("volume_percent", control.volumePercent)
+                    )
+                }
+                array.put(JSONObject().put("song_id", song.songId).put("controls", controls))
+            }
+        }.toString()
+
+    private fun decodeSongChannelControls(rawJson: String?): List<SongChannelControls> {
+        if (rawJson.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val array = JSONArray(rawJson)
+            buildList {
+                for (index in 0 until array.length()) {
+                    val song = array.optJSONObject(index) ?: continue
+                    val songId = song.optString("song_id").takeIf { it.isNotBlank() } ?: continue
+                    val controls = song.optJSONArray("controls") ?: continue
+                    val decodedControls = buildList {
+                        for (controlIndex in 0 until controls.length()) {
+                            val control = controls.optJSONObject(controlIndex) ?: continue
+                            val channel = control.optInt("channel", -1).takeIf { it in 1..16 } ?: continue
+                            add(
+                                MidiChannelControl(
+                                    channel = channel,
+                                    muted = control.optBoolean("muted", false),
+                                    solo = control.optBoolean("solo", false),
+                                    volumePercent = control.optInt("volume_percent", 100).coerceIn(0, 100)
+                                )
+                            )
+                        }
+                    }
+                    add(SongChannelControls(songId, decodedControls))
+                }
+            }
+        }.getOrElse { emptyList() }.let(::normalizedSongChannelControls)
+    }
+
     private fun channelKeyPrefix(channel: Int): String = "channel_$channel"
 
     companion object {
@@ -328,6 +385,7 @@ class AppSettingsStore(context: Context) {
         private const val KEY_CONFIRM_DISCARD_RECORDING = "confirm_discard_recording"
         private const val KEY_SONG_INSTRUMENT_OVERRIDES = "song_instrument_overrides"
         private const val KEY_SONG_CHANNEL_ASSIGNMENTS = "song_channel_assignments"
+        private const val KEY_SONG_CHANNEL_CONTROLS = "song_channel_controls"
         private const val KEY_BATTERY_RECOMMENDATION_DISMISSED = "battery_recommendation_dismissed"
     }
 }

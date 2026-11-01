@@ -11,6 +11,7 @@ import com.alexanderpeppe.pianobeam.data.MidiChannelControl
 import com.alexanderpeppe.pianobeam.data.MidiLibraryItem
 import com.alexanderpeppe.pianobeam.data.PlaybackChannelInfo
 import com.alexanderpeppe.pianobeam.data.channelAssignmentsForSong
+import com.alexanderpeppe.pianobeam.data.channelControlsForSong
 import com.alexanderpeppe.pianobeam.data.instrumentOverridesForSong
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -220,6 +221,10 @@ object BugReportClient {
                     put("transpose_semitones", settings.transposeSemitones)
                     put("exclude_drum_channel_from_transpose", settings.excludeDrumChannelFromTranspose)
                     put("channel_controls", channelControlsBlock(settings.channelControls))
+                    put(
+                        "current_song_channel_controls",
+                        channelControlsBlock(settings.channelControlsForSong(state.playback.currentItemId))
+                    )
                     put(
                         "current_song_instrument_overrides",
                         instrumentOverridesBlock(settings.instrumentOverridesForSong(state.playback.currentItemId))

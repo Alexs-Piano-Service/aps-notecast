@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="action_add_files_from_device">端末からファイルを追加</string>
+    <string name="playlist_device_files_help">ファイルは現在の場所に保存されたままです。</string>
+    <string name="playlist_add_from_library">ライブラリから</string>
+    <string name="playlist_linked_file_details">%1$s · %2$s · リンクされたファイル</string>
+    <string name="playlist_linked_file_unavailable">ファイルを利用できません · %1$s</string>
+    <string name="action_locate_file">ファイルを探す</string>
+</resources>

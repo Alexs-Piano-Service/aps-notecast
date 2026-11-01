@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="song_mix_saved_automatically">Миксът на каналите за %1$s се запазва автоматично.</string>
+    <string name="song_mix_defaults_notice">Микс на каналите по подразбиране. Прилага се за песни без запазен микс.</string>
+    <string name="song_mix_import_notice">Импортирайте тази песен, за да запазите микса на каналите ѝ.</string>
+    <string name="song_mix_reset">Нулиране на микса на песента</string>
+    <string name="song_mix_reset_description">Възстановява настройките по подразбиране за силата на звука, заглушаването и солото на каналите за тази песен.</string>
+</resources>

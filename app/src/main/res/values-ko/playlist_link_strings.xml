@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="action_add_files_from_device">기기에서 파일 추가</string>
+    <string name="playlist_device_files_help">파일은 현재 위치에 그대로 유지됩니다.</string>
+    <string name="playlist_add_from_library">라이브러리에서</string>
+    <string name="playlist_linked_file_details">%1$s · %2$s · 연결된 파일</string>
+    <string name="playlist_linked_file_unavailable">파일을 사용할 수 없음 · %1$s</string>
+    <string name="action_locate_file">파일 찾기</string>
+</resources>

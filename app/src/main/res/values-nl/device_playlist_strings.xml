@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="service_adding_device_files">Bestanden toevoegen aan afspeellijst…</string>
+    <string name="service_device_files_failed">Er zijn geen bestanden toegevoegd: %1$s</string>
+    <string name="service_relink_failed">De bestandskoppeling kon niet worden bijgewerkt: %1$s</string>
+    <string name="service_linked_file_unavailable">%1$s kan niet worden gelezen. Gebruik Bestand zoeken in de afspeellijst om het opnieuw te selecteren.</string>
+    <string name="linked_file_choose_document">Selecteer MIDI-bestanden bij een documentaanbieder.</string>
+    <string name="linked_file_access_failed">Deze locatie kan de toegang tot het geselecteerde bestand niet behouden. Kies een andere locatie.</string>
+    <string name="linked_file_open_failed">Het geselecteerde MIDI-bestand kon niet worden geopend.</string>
+</resources>

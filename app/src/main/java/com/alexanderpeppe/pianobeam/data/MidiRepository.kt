@@ -1,6 +1,7 @@
 package com.alexanderpeppe.pianobeam.data
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -52,6 +53,11 @@ class MidiRepository(private val context: Context) {
         "Could not read library.json. Library changes are blocked until the metadata is repaired. " +
             "The existing library data has been preserved.",
         cause
+    )
+
+    // Source access errors must not be interpreted as a lost MIDI instrument connection.
+    class LinkedMidiUnavailableException(val itemId: String, cause: Throwable) : Exception(
+        "The device file is unavailable. Locate the file to play it again.", cause
     )
 
     data class ImportResult(
@@ -136,9 +142,13 @@ class MidiRepository(private val context: Context) {
     private val atomicMetadataFile = AtomicFile(metadataFile)
     private var cachedSnapshot: LibrarySnapshot? = null
     private var indexedFilesSource: List<MidiLibraryItem>? = null
+    private var indexedLinkedFilesSource: List<MidiLibraryItem>? = null
     private var indexedFilesById: Map<String, MidiLibraryItem> = emptyMap()
     private var indexedPlaylistsSource: List<MidiPlaylist>? = null
     private var indexedPlaylistsById: Map<String, MidiPlaylist> = emptyMap()
+    // Track only read grants obtained by this repository, so unrelated grants are never released.
+    // Ownership is local installation metadata and is deliberately excluded from backups.
+    private var ownedSourceReadPermissions: Set<String> = emptySet()
 
     @Synchronized
     fun cleanupStagedMidiImports() {
@@ -163,12 +173,26 @@ class MidiRepository(private val context: Context) {
                 source.readText(Charsets.UTF_8)
             )
             val files = root.getJSONArray("files").toMidiFiles()
+            val linkedFiles = if (root.has("linkedFiles")) root.getJSONArray("linkedFiles").toMidiFiles(linked = true)
+                else emptyList()
+            require((files + linkedFiles).map { it.id }.distinct().size == files.size + linkedFiles.size) {
+                "Duplicate MIDI library entry IDs"
+            }
             val playlists = root.getJSONArray("playlists").toPlaylists(strict = true)
             val parsed = LibrarySnapshot(
                 files = files,
                 playlists = playlists,
-                bundledDemosEnabled = root.optBoolean("bundledDemosEnabled", true)
+                bundledDemosEnabled = root.optBoolean("bundledDemosEnabled", true),
+                linkedFiles = linkedFiles
             )
+            val ownedPermissions = root.optJSONArray("ownedSourceReadPermissions") ?: JSONArray()
+            val linkedUris = linkedFiles.mapNotNull { it.sourceUri }.toSet()
+            ownedSourceReadPermissions = buildSet {
+                for (index in 0 until ownedPermissions.length()) {
+                    val source = ownedPermissions.getString(index)
+                    if (source in linkedUris) add(source)
+                }
+            }
             atomicMetadataFile.openRead().close()
             if (root.optInt("nameNormalizationVersion", 0) < IMPORTED_NAME_NORMALIZATION_VERSION) {
                 parsed.normalizeImportedNames().also { migrated ->
@@ -197,8 +221,14 @@ class MidiRepository(private val context: Context) {
             (LEGACY_DEMO_FILES + DEMO_BEETHOVEN_FUR_ELISE_FILE + DEMO_BACH_WTC1_PRELUDE1_FILE)
                 .forEach { fileName -> runCatching { File(midiDir, fileName).delete() } }
             val files = snapshot.files.filterNot { it.id in replacedDemoIds }
+            val linkedIds = snapshot.linkedFiles.map { it.id }.toSet()
             val playlists = snapshot.playlists
-                .filterNot { it.id == DEMO_PLAYLIST_ID || it.itemIds.any { itemId -> itemId in replacedDemoIds } }
+                .mapNotNull { playlist ->
+                    if (playlist.id != DEMO_PLAYLIST_ID && playlist.itemIds.none { it in replacedDemoIds }) playlist
+                    else if (playlist.itemIds.any { it in linkedIds }) {
+                        playlist.copy(itemIds = playlist.itemIds.filterNot { it in replacedDemoIds })
+                    } else null
+                }
             if (files != snapshot.files || playlists != snapshot.playlists) {
                 return save(snapshot.copy(files = files, playlists = playlists))
             }
@@ -226,15 +256,26 @@ class MidiRepository(private val context: Context) {
             importedAtMs = 1L
         )
         val files = snapshot.files.filterNot { it.id in replacedDemoIds } + listOf(furElise, bachPrelude)
+        val existingSample = snapshot.playlists.firstOrNull { it.id == DEMO_PLAYLIST_ID }
+        val sampleItemIds = existingSample?.itemIds?.filterNot { it in LEGACY_DEMO_IDS }.orEmpty()
         val samplePlaylist = MidiPlaylist(
             id = DEMO_PLAYLIST_ID,
-            name = "Sample Playlist: Mutopia Public Domain Demos",
-            itemIds = demoIds,
-            createdAtMs = 0L,
-            colorHex = snapshot.playlists.firstOrNull { it.id == DEMO_PLAYLIST_ID }?.colorHex
+            name = existingSample?.name ?: "Sample Playlist: Mutopia Public Domain Demos",
+            itemIds = sampleItemIds + demoIds.filterNot { it in sampleItemIds },
+            createdAtMs = existingSample?.createdAtMs ?: 0L,
+            colorHex = existingSample?.colorHex
         )
+        val linkedIds = snapshot.linkedFiles.map { it.id }.toSet()
         val playlists = snapshot.playlists
-            .filterNot { it.id == DEMO_PLAYLIST_ID || it.itemIds.any { itemId -> itemId in LEGACY_DEMO_IDS } }
+            .mapNotNull { playlist ->
+                when {
+                    playlist.id == DEMO_PLAYLIST_ID -> null
+                    playlist.itemIds.none { it in LEGACY_DEMO_IDS } -> playlist
+                    playlist.itemIds.any { it in linkedIds } ->
+                        playlist.copy(itemIds = playlist.itemIds.filterNot { it in LEGACY_DEMO_IDS })
+                    else -> null
+                }
+            }
             .plus(samplePlaylist)
         val updated = snapshot.copy(files = files, playlists = playlists)
         return if (updated == snapshot) snapshot else save(updated)
@@ -282,6 +323,109 @@ class MidiRepository(private val context: Context) {
             importedAtMs = importedAtMs,
             notes = expectedNotes
         )
+    }
+
+    @Synchronized
+    fun addDeviceFilesToPlaylist(playlistId: String, uris: List<Uri>): LibraryMutation<List<MidiLibraryItem>> {
+        val snapshot = load()
+        val playlist = playlistsById(snapshot)[playlistId]
+            ?: throw IllegalArgumentException(context.getString(R.string.service_could_not_find_playlist))
+        val selectedUris = uris.distinct()
+        if (selectedUris.isEmpty()) return LibraryMutation(emptyList(), snapshot)
+        val acquired = mutableSetOf<Uri>()
+        val previousOwnedPermissions = ownedSourceReadPermissions
+        return try {
+            val existingByUri = snapshot.linkedFiles.associateBy { it.sourceUri }
+            val selected = selectedUris.map { uri ->
+                requirePersistentReadPermission(uri, acquired)
+                val parsed = readDeviceMidiItem(uri)
+                existingByUri[uri.toString()]?.let { existing ->
+                    // Re-selection retains edited titles and all existing playlist positions.
+                    existing.copy(originalName = parsed.originalName, durationUs = parsed.durationUs)
+                } ?: parsed
+            }
+            val selectedById = selected.associateBy { it.id }
+            val linkedFiles = snapshot.linkedFiles.map { selectedById[it.id] ?: it } +
+                selected.filterNot { it.id in filesById(snapshot) }
+            val idsToAdd = selected.map { it.id }.filterNot { it in playlist.itemIds }
+            val updated = save(snapshot.copy(
+                linkedFiles = linkedFiles,
+                playlists = snapshot.playlists.map {
+                    if (it.id == playlistId) it.copy(itemIds = it.itemIds + idsToAdd) else it
+                }
+            ))
+            LibraryMutation(selected.filter { it.id in idsToAdd }, updated)
+        } catch (error: Throwable) {
+            ownedSourceReadPermissions = previousOwnedPermissions
+            acquired.forEach { releaseReadPermission(it) }
+            throw error
+        }
+    }
+
+    @Synchronized
+    fun relinkPlaylistFile(itemId: String, uri: Uri): LibrarySnapshot {
+        val snapshot = load()
+        val existing = snapshot.linkedFiles.firstOrNull { it.id == itemId }
+            ?: throw IllegalArgumentException(context.getString(R.string.service_could_not_find_midi_file))
+        val acquired = mutableSetOf<Uri>()
+        val previousOwnedPermissions = ownedSourceReadPermissions
+        return try {
+            requirePersistentReadPermission(uri, acquired)
+            val replacement = readDeviceMidiItem(uri)
+            save(snapshot.copy(linkedFiles = snapshot.linkedFiles.map { item ->
+                if (item.id != itemId) item else existing.copy(
+                    originalName = replacement.originalName,
+                    durationUs = replacement.durationUs,
+                    sourceUri = replacement.sourceUri
+                )
+            }))
+        } catch (error: Throwable) {
+            ownedSourceReadPermissions = previousOwnedPermissions
+            acquired.forEach { releaseReadPermission(it) }
+            throw error
+        }
+    }
+
+    private fun requirePersistentReadPermission(uri: Uri, acquired: MutableSet<Uri>) {
+        require(uri.scheme == "content" && !uri.authority.isNullOrBlank()) {
+            context.getString(R.string.linked_file_choose_document)
+        }
+        val resolver = context.contentResolver
+        if (resolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }) return
+        try {
+            resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            acquired += uri
+            check(resolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission })
+            ownedSourceReadPermissions = ownedSourceReadPermissions + uri.toString()
+        } catch (error: Exception) {
+            throw IllegalArgumentException(
+                context.getString(R.string.linked_file_access_failed), error
+            )
+        }
+    }
+
+    private fun readDeviceMidiItem(uri: Uri): MidiLibraryItem {
+        val name = queryDisplayName(uri)?.takeIf { it.isNotBlank() }
+            ?: uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+            ?: "Device MIDI.mid"
+        val bytes = context.contentResolver.openInputStream(uri).use { input ->
+            requireNotNull(input) { context.getString(R.string.linked_file_open_failed) }
+            input.readBytes()
+        }
+        val sequence = MidiFileParser.parse(bytes, name.removeMidiExtension())
+        return MidiLibraryItem(
+            id = UUID.randomUUID().toString(),
+            title = sequence.title.ifBlank { name.removeMidiExtension() },
+            originalName = name,
+            storedFileName = "",
+            durationUs = sequence.durationUs,
+            importedAtMs = System.currentTimeMillis(),
+            sourceUri = uri.toString()
+        )
+    }
+
+    private fun releaseReadPermission(uri: Uri) {
+        runCatching { context.contentResolver.releasePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
     }
 
     @Synchronized
@@ -792,8 +936,12 @@ class MidiRepository(private val context: Context) {
             }
         } else snapshot.playlists
         val files = if (item == null) snapshot.files else snapshot.files.filterNot { it.id == itemId }
-        val updated = save(snapshot.copy(files = files, playlists = playlists))
-        if (item != null) runCatching { File(midiDir, item.storedFileName).delete() }
+        val updated = save(snapshot.copy(
+            files = files,
+            playlists = playlists,
+            linkedFiles = snapshot.linkedFiles.filterNot { it.id == itemId }
+        ))
+        if (item != null && item.sourceUri == null) runCatching { fileFor(item).delete() }
         cleanupUnusedArtwork(updated)
         return updated
     }
@@ -805,7 +953,7 @@ class MidiRepository(private val context: Context) {
         val snapshot = load()
         val filesToDelete = snapshot.files.filter { it.id in idsToDelete }
         val playlistContainsItems = snapshot.playlists.any { playlist -> playlist.itemIds.any { it in idsToDelete } }
-        if (filesToDelete.isEmpty() && !playlistContainsItems) return snapshot
+        if (filesToDelete.isEmpty() && !playlistContainsItems && snapshot.linkedFiles.none { it.id in idsToDelete }) return snapshot
         val playlists = if (playlistContainsItems) {
             snapshot.playlists.map { playlist ->
                 if (playlist.itemIds.none { it in idsToDelete }) playlist
@@ -813,7 +961,11 @@ class MidiRepository(private val context: Context) {
             }
         } else snapshot.playlists
         val files = if (filesToDelete.isEmpty()) snapshot.files else snapshot.files.filterNot { it.id in idsToDelete }
-        val updated = save(snapshot.copy(files = files, playlists = playlists))
+        val updated = save(snapshot.copy(
+            files = files,
+            playlists = playlists,
+            linkedFiles = snapshot.linkedFiles.filterNot { it.id in idsToDelete }
+        ))
         filesToDelete.forEach { item -> runCatching { File(midiDir, item.storedFileName).delete() } }
         cleanupUnusedArtwork(updated)
         return updated
@@ -833,9 +985,10 @@ class MidiRepository(private val context: Context) {
         val snapshot = load()
         val existing = filesById(snapshot)[itemId] ?: return snapshot
         if (existing.title == cleanTitle) return snapshot
-        return save(snapshot.copy(files = snapshot.files.map { item ->
-            if (item.id == itemId) item.copy(title = cleanTitle) else item
-        }))
+        return save(snapshot.copy(
+            files = snapshot.files.map { if (it.id == itemId) it.copy(title = cleanTitle) else it },
+            linkedFiles = snapshot.linkedFiles.map { if (it.id == itemId) it.copy(title = cleanTitle) else it }
+        ))
     }
 
     @Synchronized
@@ -966,7 +1119,27 @@ class MidiRepository(private val context: Context) {
         return save(snapshot.copy(playlists = playlists))
     }
 
-    fun fileFor(item: MidiLibraryItem): File = File(midiDir, item.storedFileName)
+    fun fileFor(item: MidiLibraryItem): File {
+        require(item.sourceUri == null) { "Device files do not have an imported MIDI copy." }
+        return File(midiDir, item.storedFileName)
+    }
+
+    fun readMidiBytes(item: MidiLibraryItem): ByteArray {
+        val source = item.sourceUri ?: return fileFor(item).readBytes()
+        return try {
+            val uri = Uri.parse(source)
+            require(uri.scheme == "content" && !uri.authority.isNullOrBlank())
+            check(context.contentResolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }) {
+                context.getString(R.string.linked_file_access_failed)
+            }
+            context.contentResolver.openInputStream(uri).use { input ->
+                requireNotNull(input) { context.getString(R.string.linked_file_open_failed) }
+                input.readBytes()
+            }
+        } catch (error: Exception) {
+            throw LinkedMidiUnavailableException(item.id, error)
+        }
+    }
 
     fun artworkFileFor(item: MidiLibraryItem): File? = item.artworkFileName
         ?.safeArtworkFileName()
@@ -976,7 +1149,7 @@ class MidiRepository(private val context: Context) {
         }
 
     private fun cleanupUnusedArtwork(snapshot: LibrarySnapshot) {
-        val referenced = snapshot.files.mapNotNull { it.artworkFileName }.toSet()
+        val referenced = (snapshot.files + snapshot.linkedFiles).mapNotNull { it.artworkFileName }.toSet()
         artworkDir.listFiles()?.filterNot { it.name in referenced }?.forEach { file -> runCatching { file.delete() } }
     }
 
@@ -984,7 +1157,7 @@ class MidiRepository(private val context: Context) {
     fun exportBackupJson(): String {
         val snapshot = load()
         val root = JSONObject()
-        root.put("version", 2)
+        root.put("version", 3)
         root.put("bundledDemosEnabled", snapshot.bundledDemosEnabled)
         root.put("files", JSONArray().also { array ->
             snapshot.files.forEach { item ->
@@ -1012,6 +1185,7 @@ class MidiRepository(private val context: Context) {
                 })
             }
         })
+        root.put("linkedFiles", linkedFilesJson(snapshot.linkedFiles))
         root.put("playlists", JSONArray().also { array ->
             snapshot.playlists.forEach { playlist ->
                 array.put(JSONObject().apply {
@@ -1072,7 +1246,12 @@ class MidiRepository(private val context: Context) {
                     artworkFileName = restoredArtwork[obj.optString("artworkFileName")]
                 )
             }
-            val restoredIds = restoredFiles.map { it.id }.toSet()
+            // Device links retain metadata and positions even when permissions or sources are missing.
+            // A backup cannot transfer Android's URI permissions to another installation.
+            val linkedFiles = if (root.has("linkedFiles")) root.getJSONArray("linkedFiles").toMidiFiles(linked = true)
+                else emptyList()
+            val restoredIds = (restoredFiles + linkedFiles).map { it.id }.toSet()
+            require(restoredIds.size == restoredFiles.size + linkedFiles.size) { "Duplicate MIDI library entry IDs" }
             val playlists = root.optJSONArray("playlists")?.toPlaylists()
                 ?.map { playlist -> playlist.copy(itemIds = playlist.itemIds.filter { it in restoredIds }) }
                 ?: emptyList()
@@ -1080,7 +1259,8 @@ class MidiRepository(private val context: Context) {
                 LibrarySnapshot(
                     files = restoredFiles,
                     playlists = playlists,
-                    bundledDemosEnabled = root.optBoolean("bundledDemosEnabled", true)
+                    bundledDemosEnabled = root.optBoolean("bundledDemosEnabled", true),
+                    linkedFiles = linkedFiles
                 ).normalizeImportedNames()
             )
         } catch (t: Throwable) {
@@ -1096,30 +1276,51 @@ class MidiRepository(private val context: Context) {
     private fun save(snapshot: LibrarySnapshot): LibrarySnapshot {
         // Also protects replacement operations, such as purge, that do not derive a snapshot.
         load()
+        val retainedLinks = if (snapshot.linkedFiles.isEmpty()) snapshot.linkedFiles else {
+            val referencedIds = snapshot.playlists.flatMap { it.itemIds }.toSet()
+            snapshot.linkedFiles.filter { it.id in referencedIds }
+        }
+        val updated = if (retainedLinks.size == snapshot.linkedFiles.size) snapshot
+            else snapshot.copy(linkedFiles = retainedLinks)
         cachedSnapshot?.takeIf {
-            it.files === snapshot.files &&
-                it.playlists === snapshot.playlists &&
-                it.bundledDemosEnabled == snapshot.bundledDemosEnabled
+            it.files === updated.files &&
+                it.linkedFiles === updated.linkedFiles &&
+                it.playlists === updated.playlists &&
+                it.bundledDemosEnabled == updated.bundledDemosEnabled
         }?.let { return it }
-        writeMetadata(snapshot)
+        val referencedUris = updated.linkedFiles.mapNotNull { it.sourceUri }.toSet()
+        val releasedPermissions = ownedSourceReadPermissions - referencedUris
+        val previousOwnedPermissions = ownedSourceReadPermissions
+        ownedSourceReadPermissions = ownedSourceReadPermissions.intersect(referencedUris)
+        try {
+            writeMetadata(updated)
+        } catch (error: Throwable) {
+            ownedSourceReadPermissions = previousOwnedPermissions
+            throw error
+        }
         val previousFiles = cachedSnapshot?.files
+        val previousLinkedFiles = cachedSnapshot?.linkedFiles
         val previousPlaylists = cachedSnapshot?.playlists
-        cachedSnapshot = snapshot
-        if (snapshot.files !== previousFiles) {
+        cachedSnapshot = updated
+        if (updated.files !== previousFiles || updated.linkedFiles !== previousLinkedFiles) {
             indexedFilesSource = null
+            indexedLinkedFilesSource = null
             indexedFilesById = emptyMap()
         }
-        if (snapshot.playlists !== previousPlaylists) {
+        if (updated.playlists !== previousPlaylists) {
             indexedPlaylistsSource = null
             indexedPlaylistsById = emptyMap()
         }
-        return snapshot
+        releasedPermissions.forEach { releaseReadPermission(Uri.parse(it)) }
+        return updated
     }
 
     private fun writeMetadata(snapshot: LibrarySnapshot) {
         val root = JSONObject()
         root.put("nameNormalizationVersion", IMPORTED_NAME_NORMALIZATION_VERSION)
         root.put("bundledDemosEnabled", snapshot.bundledDemosEnabled)
+        root.put("linkedFiles", linkedFilesJson(snapshot.linkedFiles))
+        root.put("ownedSourceReadPermissions", JSONArray(ownedSourceReadPermissions.toList()))
         root.put("files", JSONArray().also { array ->
             snapshot.files.forEach { item ->
                 array.put(JSONObject().apply {
@@ -1157,9 +1358,10 @@ class MidiRepository(private val context: Context) {
     }
 
     private fun filesById(snapshot: LibrarySnapshot): Map<String, MidiLibraryItem> {
-        if (indexedFilesSource !== snapshot.files) {
+        if (indexedFilesSource !== snapshot.files || indexedLinkedFilesSource !== snapshot.linkedFiles) {
             indexedFilesSource = snapshot.files
-            indexedFilesById = snapshot.files.associateBy { it.id }
+            indexedLinkedFilesSource = snapshot.linkedFiles
+            indexedFilesById = (snapshot.files + snapshot.linkedFiles).associateBy { it.id }
         }
         return indexedFilesById
     }
@@ -1172,10 +1374,27 @@ class MidiRepository(private val context: Context) {
         return indexedPlaylistsById
     }
 
-    private fun JSONArray.toMidiFiles(): List<MidiLibraryItem> = buildList {
+    private fun linkedFilesJson(items: List<MidiLibraryItem>): JSONArray = JSONArray().also { array ->
+        items.forEach { item ->
+            array.put(JSONObject().apply {
+                put("id", item.id)
+                put("title", item.title)
+                put("originalName", item.originalName)
+                put("durationUs", item.durationUs)
+                put("importedAtMs", item.importedAtMs)
+                put("notes", item.notes)
+                put("sourceUri", item.sourceUri)
+            })
+        }
+    }
+
+    private fun JSONArray.toMidiFiles(linked: Boolean = false): List<MidiLibraryItem> = buildList {
         for (i in 0 until length()) {
             val obj = getJSONObject(i)
-            require(obj.getString("id").isNotBlank() && obj.getString("storedFileName").isNotBlank()) {
+            val sourceUri = if (linked) obj.getString("sourceUri") else null
+            require(obj.getString("id").isNotBlank() && if (linked) {
+                Uri.parse(requireNotNull(sourceUri)).let { it.scheme == "content" && !it.authority.isNullOrBlank() }
+            } else obj.getString("storedFileName").isNotBlank()) {
                 "Invalid MIDI library entry at index $i"
             }
             add(
@@ -1183,11 +1402,12 @@ class MidiRepository(private val context: Context) {
                     id = obj.optString("id"),
                     title = obj.optString("title"),
                     originalName = obj.optString("originalName"),
-                    storedFileName = obj.optString("storedFileName"),
+                    storedFileName = if (linked) "" else obj.optString("storedFileName"),
                     durationUs = obj.optLong("durationUs", 0L),
                     importedAtMs = obj.optLong("importedAtMs", 0L),
                     notes = obj.optString("notes", ""),
-                    artworkFileName = obj.optString("artworkFileName").safeArtworkFileName()
+                    artworkFileName = if (linked) null else obj.optString("artworkFileName").safeArtworkFileName(),
+                    sourceUri = sourceUri
                 )
             )
         }

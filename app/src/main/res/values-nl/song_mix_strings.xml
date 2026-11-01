@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="song_mix_saved_automatically">De kanaalmix voor %1$s wordt automatisch opgeslagen.</string>
+    <string name="song_mix_defaults_notice">Standaardkanaalmix. Geldt voor nummers zonder opgeslagen mix.</string>
+    <string name="song_mix_import_notice">Importeer dit nummer om de kanaalmix op te slaan.</string>
+    <string name="song_mix_reset">Mix van nummer herstellen</string>
+    <string name="song_mix_reset_description">Herstelt de standaardinstellingen voor kanaalvolume, dempen en solo voor dit nummer.</string>
+</resources>

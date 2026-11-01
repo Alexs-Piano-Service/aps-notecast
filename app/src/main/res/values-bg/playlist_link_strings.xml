@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="action_add_files_from_device">Добавяне на файлове от устройството</string>
+    <string name="playlist_device_files_help">Файловете остават на текущото си място.</string>
+    <string name="playlist_add_from_library">От библиотеката</string>
+    <string name="playlist_linked_file_details">%1$s · %2$s · Свързан файл</string>
+    <string name="playlist_linked_file_unavailable">Файлът е недостъпен · %1$s</string>
+    <string name="action_locate_file">Намиране на файл</string>
+</resources>

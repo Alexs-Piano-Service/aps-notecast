@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="service_adding_device_files">A adicionar ficheiros à lista de reprodução…</string>
+    <string name="service_device_files_failed">Não foram adicionados ficheiros: %1$s</string>
+    <string name="service_relink_failed">Não foi possível atualizar a ligação ao ficheiro: %1$s</string>
+    <string name="service_linked_file_unavailable">Não é possível ler %1$s. Utilize Localizar ficheiro na lista de reprodução para o selecionar novamente.</string>
+    <string name="linked_file_choose_document">Selecione ficheiros MIDI de um fornecedor de documentos.</string>
+    <string name="linked_file_access_failed">Esta localização não permite manter o acesso ao ficheiro selecionado. Escolha outra localização.</string>
+    <string name="linked_file_open_failed">Não foi possível abrir o ficheiro MIDI selecionado.</string>
+</resources>

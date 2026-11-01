@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="song_mix_saved_automatically">Miks kanałów utworu %1$s jest zapisywany automatycznie.</string>
+    <string name="song_mix_defaults_notice">Domyślny miks kanałów. Dotyczy utworów bez zapisanego miksu.</string>
+    <string name="song_mix_import_notice">Zaimportuj ten utwór, aby zapisać jego miks kanałów.</string>
+    <string name="song_mix_reset">Resetuj miks utworu</string>
+    <string name="song_mix_reset_description">Przywraca domyślne ustawienia głośności, wyciszenia i trybu solo kanałów tego utworu.</string>
+</resources>

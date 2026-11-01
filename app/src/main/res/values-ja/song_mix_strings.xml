@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="song_mix_saved_automatically">%1$s のチャンネルミックスは自動的に保存されます。</string>
+    <string name="song_mix_defaults_notice">デフォルトのチャンネルミックス。ミックスが保存されていない曲に適用されます。</string>
+    <string name="song_mix_import_notice">チャンネルミックスを保存するには、この曲をインポートしてください。</string>
+    <string name="song_mix_reset">曲のミックスをリセット</string>
+    <string name="song_mix_reset_description">この曲のチャンネル音量、ミュート、ソロをデフォルト設定に戻します。</string>
+</resources>

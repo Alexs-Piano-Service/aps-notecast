@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="song_mix_saved_automatically">A mixagem dos canais de %1$s é salva automaticamente.</string>
+    <string name="song_mix_defaults_notice">Mixagem de canais padrão. Aplica-se a músicas sem uma mixagem salva.</string>
+    <string name="song_mix_import_notice">Importe esta música para salvar a mixagem dos canais.</string>
+    <string name="song_mix_reset">Redefinir mixagem da música</string>
+    <string name="song_mix_reset_description">Restaura as configurações padrão de volume, silêncio e solo dos canais desta música.</string>
+</resources>

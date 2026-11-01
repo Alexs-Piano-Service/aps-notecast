@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="service_adding_device_files">プレイリストにファイルを追加しています…</string>
+    <string name="service_device_files_failed">ファイルは追加されませんでした: %1$s</string>
+    <string name="service_relink_failed">ファイルのリンクを更新できませんでした: %1$s</string>
+    <string name="service_linked_file_unavailable">%1$sを読み込めません。プレイリストの「ファイルを探す」から再選択してください。</string>
+    <string name="linked_file_choose_document">ドキュメントプロバイダからMIDIファイルを選択してください。</string>
+    <string name="linked_file_access_failed">この保存場所では、選択したファイルへのアクセスを維持できません。別の場所を選択してください。</string>
+    <string name="linked_file_open_failed">選択したMIDIファイルを開けませんでした。</string>
+</resources>

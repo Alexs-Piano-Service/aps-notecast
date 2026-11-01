@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="service_adding_device_files">正在将文件添加到播放列表…</string>
+    <string name="service_device_files_failed">未添加任何文件：%1$s</string>
+    <string name="service_relink_failed">无法更新文件链接：%1$s</string>
+    <string name="service_linked_file_unavailable">无法读取%1$s。请使用播放列表中的“查找文件”重新选择该文件。</string>
+    <string name="linked_file_choose_document">请从文档提供程序中选择MIDI文件。</string>
+    <string name="linked_file_access_failed">此位置无法保留对所选文件的访问权限。请选择其他位置。</string>
+    <string name="linked_file_open_failed">无法打开所选的MIDI文件。</string>
+</resources>
