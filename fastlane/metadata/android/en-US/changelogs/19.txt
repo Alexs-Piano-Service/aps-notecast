@@ -1,0 +1,1 @@
+Channel volume, mute, and solo settings now save automatically for each song, with Reset song mix to restore defaults. Add MIDI files directly from your device to playlists without copying them, and locate missing linked files. Choose filenames or MIDI titles for your library. Includes a smaller optimized release build.
