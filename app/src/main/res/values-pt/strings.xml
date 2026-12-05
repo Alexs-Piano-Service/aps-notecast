@@ -24,7 +24,7 @@
     <string name="action_cancel">Cancelar</string>
     <string name="action_change">Mudança</string>
     <string name="action_clear">Limpar</string>
-    <string name="action_clear_shown">Claro mostrado</string>
+    <string name="action_clear_shown">Desmarcar ficheiros visíveis</string>
     <string name="action_close">Fechar</string>
     <string name="action_color">Cor</string>
     <string name="action_connect">Conectar</string>
@@ -44,7 +44,7 @@
     <string name="action_new_playlist">Nova lista de reprodução</string>
     <string name="action_not_now">Agora não</string>
     <string name="action_previous">Anterior</string>
-    <string name="action_play_scale">Escala de jogo</string>
+    <string name="action_play_scale">Reproduzir escala</string>
     <string name="action_playlist">Lista de reprodução</string>
     <string name="action_purge_library">Limpar biblioteca</string>
     <string name="action_record">Registro</string>
@@ -54,7 +54,7 @@
     <string name="action_save">Salvar</string>
     <string name="action_scan_again">Digitalizar novamente</string>
     <string name="action_search">Pesquisa</string>
-    <string name="action_select_shown">Selecione mostrado</string>
+    <string name="action_select_shown">Selecionar ficheiros visíveis</string>
     <string name="action_send_report">Enviar relatório</string>
     <string name="action_share">Compartilhar</string>
     <string name="action_share_midi">Compartilhar MIDI</string>
@@ -63,7 +63,7 @@
     <string name="action_start">Iniciar</string>
     <string name="action_stop">Parar</string>
     <string name="action_stop_loading">Parar de carregar</string>
-    <string name="action_switch">Trocar</string>
+    <string name="action_switch">Mudar</string>
     <string name="action_turn_on">Ligar</string>
     <string name="cd_add_files_to_playlist">Adicionar arquivos MIDI ao %1$s</string>
     <string name="cd_aps_logo">Logotipo do serviço de piano de Alex</string>
@@ -226,7 +226,7 @@
     <string name="external_status_searching">Procurando...</string>
     <string name="label_all_songs">Todas as músicas</string>
     <string name="label_alphabetical">Alfabético</string>
-    <string name="label_channel">Capítulo %1$d</string>
+    <string name="label_channel">Can. %1$d</string>
     <string name="label_channels">Canais %1$s</string>
     <string name="label_main_volume">Volume principal</string>
     <string name="label_midi_channel">canal MIDI</string>
@@ -531,8 +531,8 @@
     <string name="service_pedal_test_chord_on">Teste do pedal: sustentação, tocando acorde Dó maior.</string>
     <string name="service_pedal_test_off">Sustentação do teste do pedal desativada.</string>
     <string name="service_pedal_test_on">Sustentação do teste do pedal.</string>
-    <string name="service_piano_test_finished">Escala de teste de piano concluída.</string>
-    <string name="service_piano_test_playing">Escala de teste de tocar piano.</string>
+    <string name="service_piano_test_finished">Escala de teste do piano concluída.</string>
+    <string name="service_piano_test_playing">A reproduzir a escala de teste do piano.</string>
     <string name="service_piano_test_stopped">O teste do piano foi interrompido.</string>
     <string name="service_playback_error_detail">Erro de reprodução: %1$s</string>
     <string name="service_playback_failed">Falha na reprodução</string>
@@ -577,7 +577,7 @@
     <string name="service_saved_adapter_default">Adaptador BLE MIDI %1$s</string>
     <string name="service_scan_list_missing">Esse dispositivo BLE MIDI não está na lista de varredura atual. Digitalize novamente com o dispositivo ligado.</string>
     <string name="service_scanning_nearby">Verificando dispositivos BLE e Android MIDI próximos...</string>
-    <string name="service_seeking_to">Buscando %1$s.</string>
+    <string name="service_seeking_to">A mover para %1$s</string>
     <string name="service_skip_next">Pulando para a próxima faixa.</string>
     <string name="service_skip_previous">Voltando uma faixa.</string>
     <string name="service_stop_cleanup">Limpeza de parada enviada: notas, pedais e controladores limpos.</string>
@@ -607,4 +607,6 @@
     <string name="service_recording_checkpoint_failed">A gravação continua, mas não foi possível atualizar a cópia de recuperação: %1$s</string>
     <string name="service_recording_resolve_pending">Guarde ou descarte a gravação pendente antes de iniciar outra. Também pode exportar uma cópia; o original continuará pendente.</string>
     <string name="service_recording_copy_exported">Cópia exportada. A gravação original continua pendente; guarde-a na biblioteca ou descarte-a.</string>
+    <string name="dmca_policy">DMCA / Política de remoção de conteúdos</string>
+    <string name="about_public_service_value">O APS NoteCast é disponibilizado pela Alex\'s Piano Service LLC como um serviço à comunidade.</string>
 </resources>

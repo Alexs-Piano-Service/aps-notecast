@@ -15,14 +15,22 @@ Core features:
 * Unified MIDI connection flow for Bluetooth LE MIDI and Android USB MIDI
 * Saved MIDI devices with quick reconnect and switching
 * Local MIDI library and playlists
+* Folder imports with a playlist for each folder and full-screen album artwork
+* Linked device files in playlists, with Locate file to repair unavailable links
+* Choose imported MIDI titles or filenames for library and playback labels
 * User-initiated import from local files, recordings, and external MIDI sources
 * Single-file and playlist playback
 * Shuffle, repeat, stop-after-current, and stop-after-playlist modes
 * Tempo, transpose, volume, mute, solo, and per-channel controls
+* Automatically saved per-song channel mixes and a reset-to-default action
+* Lock one melodic instrument across songs while retaining percussion
 * Piano-channel routing options for two-channel piano files and pedal controllers
 * Second-tap Stop cleanup for all notes, sound, controllers, and pedals
 * BLE MIDI recording to Standard MIDI File
+* Recovery of interrupted or unsaved recordings
 * MIDI export/share and library backup/restore
 * Light, dark, and system appearance modes
+
+App translations are available in English, Spanish, French, German, Italian, Portuguese, Brazilian Portuguese, Dutch, Polish, Japanese, Korean, Simplified Chinese, and Bulgarian.
 
 APS NoteCast is independent and is not affiliated with Yamaha, PianoStream, PianoDisc, QRS, Steinway, or Spirio. It does not include analytics or advertising. Optional bug reports are sent only when the user opens the report dialog and submits one.

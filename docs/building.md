@@ -11,6 +11,7 @@ The project uses Android Gradle Plugin 9.0.1, the checked-in Gradle 9.1.0 wrappe
 Build, test, and lint from the repository root:
 
 ```bash
+python3 scripts/check-translations.py
 ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
 ```
 
@@ -30,18 +31,19 @@ Release builds enable R8 code optimization and resource shrinking. AGP 9 uses op
 Build the optimized release artifacts without signing credentials:
 
 ```bash
-./gradlew :app:assembleRelease :app:bundleRelease
+./gradlew :app:assembleRelease :app:bundleRelease :app:lintRelease
 ```
 
 The unsigned APK is written to `app/build/outputs/apk/release/app-release-unsigned.apk` and the unsigned App Bundle to `app/build/outputs/bundle/release/app-release.aab`.
 
 Before distributing a signed release, smoke-test that release on a test device using [TESTING.md](../TESTING.md). Check startup and bundled demo files, localized labels and artwork, file import/export, foreground notification controls, and MIDI playback/recording. Debug unit tests do not exercise the optimized release artifact.
 
-## Signed release bundle
+## Signed releases
 
 Run:
 
 ```bash
+scripts/build-release-apk.sh
 scripts/build-release-bundle.sh
 ```
 
@@ -55,13 +57,16 @@ APS_NOTECAST_KEYSTORE_PASSWORD
 APS_NOTECAST_KEY_PASSWORD
 ```
 
-`APS_NOTECAST_KEY_PASSWORD` defaults to `APS_NOTECAST_KEYSTORE_PASSWORD`. Set `APS_NOTECAST_SIGNING_ENV=/path/to/signing.env` to use another file. The signed Android App Bundle is written to:
+Use shell assignments such as `APS_NOTECAST_KEY_ALIAS='notecast'` in that file; `export` is optional. Both scripts accept a separate key password, defaulting to `APS_NOTECAST_KEYSTORE_PASSWORD`, and pass passwords to the signer through environment variables. Set `APS_NOTECAST_SIGNING_ENV=/path/to/signing.env` to use another file. The signed artifacts are written to:
 
 ```text
+app/build/outputs/apk/release/aps-notecast-release-signed.apk
 app/build/outputs/bundle/release/aps-notecast-release-signed.aab
 ```
 
 In VS Code, the same workflow is available from **Terminal → Run Build Task → Build signed release App Bundle**.
+
+Before publishing, confirm the APK version with `aapt dump badging`, verify its signing certificate with `apksigner verify --print-certs`, and compare it with the previous release. Create the release tag at the exact commit used to build the artifacts. Check store version codes separately before upload, and update `.fdroid.yml` only with a verified source tag; its checked-in build entries currently stop at 0.1.2/code 3. See the [0.1.16 review and remaining device checks](../TESTING.md#0116-release-review) for the current release status.
 
 ## Project structure
 
@@ -77,5 +82,9 @@ In VS Code, the same workflow is available from **Terminal → Run Build Task �
 ## Languages
 
 Android locale resources are present for English, Spanish, French, German, Italian, Portuguese, Portuguese (Brazil), Dutch, Polish, Japanese, Korean, Simplified Chinese, and Bulgarian. Keep stable user-facing Compose strings in Android resources so they can be localized consistently.
+
+Run `python3 scripts/check-translations.py` to verify declared locale directories, duplicate/missing/extra string keys, and Java format arguments. The 0.1.16 resources contain 651 translatable strings in each of the 12 non-English locales. The About screen labels are included; the removal-policy URL remains language-independent. This check establishes resource completeness, not native-speaker approval or layout fit. Use Android lint alongside it and check longer labels on a device at a larger font size.
+
+Store metadata under `fastlane/metadata/android/` is currently English only. App translations and translated store listings are separate.
 
 See [CONTRIBUTING.md](../CONTRIBUTING.md) for code style and pull-request expectations, and [TESTING.md](../TESTING.md) for device and player-piano test procedures.

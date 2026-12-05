@@ -1,5 +1,38 @@
 # APS NoteCast field test notes
 
+## 0.1.16 release review
+
+Reviewed on 2026-12-04. The release candidate remains **0.1.16 / version code 19**. The published [0.1.15 APK](https://github.com/Alexs-Piano-Service/aps-notecast/releases/tag/v0.1.15) was downloaded and its manifest verified as 0.1.15/code 18. Its SHA-256 is `a47d4039cefed215cb6a4fdecd054f3cf374a5b9b512f43ff26fbb202350005b`; its signing-certificate SHA-256 is `cd69f430592c6025fad5662746b91b96bd5f684d599750fa950ea2d385cc3346`.
+
+The existing `v0.1.15` GitHub tag points to commit `bab6b655ca1b5f2aff76dce1fb5fae36d1a14249`, whose [Gradle configuration](https://github.com/Alexs-Piano-Service/aps-notecast/blob/v0.1.15/app/build.gradle.kts) declares 0.1.13/code 16. The uploaded APK and tagged source therefore disagree on version. For 0.1.16, create the tag from the exact reviewed commit used to build the APK and AAB. The existing tag has not been changed. F-Droid metadata still stops at 0.1.2/code 3 and needs a verified source tag before an F-Droid release; store-console release state was not inspected.
+
+The review fixed unsafe restore of unrelated or incomplete JSON, rejected incomplete exports when a managed MIDI file is missing, corrected misleading translations, localized two previously English-only About labels, and repaired signing-file password handling. Regression tests first reproduced four restore failures, then passed after validation was added. Existing version-1 backups, linked-file backups, artwork, rollback after partial writes, and explicitly empty backups remain covered.
+
+Repeatable checks:
+
+```bash
+python3 scripts/check-translations.py
+python3 -m unittest discover -s scripts/hardware_test/tests
+./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug \
+  :app:testHardwareTestUnitTest :app:assembleRelease :app:bundleRelease :app:lintRelease
+```
+
+Final result: all 265 unit tests passed in each of the debug and hardware-test variants, all 57 Python harness tests passed, and debug APK plus optimized release APK/AAB builds succeeded. Debug and release lint reported no errors; 444 debug / 446 release warnings remain, mostly existing ellipsis typography, plural candidates, icons, style suggestions, and dependency update notices. These warnings were not suppressed or treated as proof of a device-level pass.
+
+Locally signed candidate artifacts were built at `app/build/outputs/apk/release/aps-notecast-release-signed.apk` and `app/build/outputs/bundle/release/aps-notecast-release-signed.aab`. APK manifest inspection confirmed 0.1.16/code 19, and both artifact certificates match the published 0.1.15 certificate above. APK v2/v3 verification and AAB signature verification passed. Checksums are in the generated `build/release-review/0.1.16-SHA256SUMS`. These candidates include the working-tree changes; rebuild after committing the reviewed source before creating a release tag.
+
+Translation coverage is 651/651 strings for each of Spanish, French, German, Italian, Portuguese, Brazilian Portuguese, Dutch, Polish, Japanese, Korean, Simplified Chinese, and Bulgarian, alongside default English. Format arguments and locale declarations match. Targeted wording corrections are not a complete native-speaker review. Store listing text is currently English only.
+
+The signing scripts were also exercised against real unsigned APK/AAB files in a disposable staging directory with a no-op Gradle wrapper and disposable JKS keys. Both signed and verified with unexported shell assignments, spaces/punctuation in passwords, matching or separate key passwords, and rejected incorrect passwords. No fixture keys are distributed.
+
+Before distribution, complete these device checks; no ADB device was connected during this review:
+
+1. Install the signed candidate over 0.1.15 on a test device and verify the existing library, playlists, linked-file permissions, song mixes, title preference, and pending recordings survive. Compare the candidate signing certificate with the fingerprint above.
+2. On the optimized release, exercise import/export/restore, folder artwork, linked-file repair, per-song mixes, title-source changes, background notification controls, and recording recovery. Use a disposable library when deliberately testing bad backups; confirm the restore error preserves its songs and playlists.
+3. Switch app language and check long selection buttons, mixer labels, the About screen, and notifications in portrait/landscape with a larger font size. Get fluent-speaker review for release-critical text.
+4. Complete the BLE/USB connection, Stop/panic, seek, pedal, and recording checks below on actual hardware. Automated hardware-test unit tests do not send MIDI to an instrument.
+5. Confirm version-code availability in the intended store, date the changelog, commit the reviewed changes, rebuild/sign from that commit, and create the matching tag and release assets. Publishing and tagging are separate from this preparation.
+
 ## Folder playlists, album artwork, and instrument lock
 
 Device check (2026-09-20): Pixel 6 Pro, Android 17, separate `com.alexanderpeppe.notecast.hardware` build. Verified folder picker/import, distinct folder playlist names, full-screen covers in portrait and landscape, tap-to-hide controls, next-track cover changes across folders, pause/Stop, and instrument search with the keyboard open. Confirmed the mixer shows the chosen Violin lock on both melodic channels. These visual checks used MIDI fixtures with program events and no notes; they do not verify audible instrument output. Screenshots are generated under `build/visual-checks/`.

@@ -24,7 +24,7 @@
     <string name="action_cancel">Annulla</string>
     <string name="action_change">Modificare</string>
     <string name="action_clear">Cancella</string>
-    <string name="action_clear_shown">Cancella mostrato</string>
+    <string name="action_clear_shown">Deseleziona i file visibili</string>
     <string name="action_close">Chiudi</string>
     <string name="action_color">Colore</string>
     <string name="action_connect">Connetti</string>
@@ -44,7 +44,7 @@
     <string name="action_new_playlist">Nuova playlist</string>
     <string name="action_not_now">Non ora</string>
     <string name="action_previous">Precedente</string>
-    <string name="action_play_scale">Riproduci scala</string>
+    <string name="action_play_scale">Riproduci una scala</string>
     <string name="action_playlist">Elenco brani</string>
     <string name="action_purge_library">Elimina la libreria</string>
     <string name="action_record">Registra</string>
@@ -54,7 +54,7 @@
     <string name="action_save">Salva</string>
     <string name="action_scan_again">Eseguire nuovamente la scansione</string>
     <string name="action_search">Cerca</string>
-    <string name="action_select_shown">Selezionare visualizzato</string>
+    <string name="action_select_shown">Seleziona i file visibili</string>
     <string name="action_send_report">Invia rapporto</string>
     <string name="action_share">Condividi</string>
     <string name="action_share_midi">Condividi MIDI</string>
@@ -226,7 +226,7 @@
     <string name="external_status_searching">Ricerca...</string>
     <string name="label_all_songs">Tutti i brani</string>
     <string name="label_alphabetical">Alfabetico</string>
-    <string name="label_channel">Cap %1$d</string>
+    <string name="label_channel">Can. %1$d</string>
     <string name="label_channels">Canali %1$s</string>
     <string name="label_main_volume">Volume principale</string>
     <string name="label_midi_channel">Canale MIDI</string>
@@ -532,7 +532,7 @@
     <string name="service_pedal_test_off">Test del pedale sostenuto disattivato.</string>
     <string name="service_pedal_test_on">Test del pedale sostenuto attivo.</string>
     <string name="service_piano_test_finished">Scala di prova del pianoforte terminata.</string>
-    <string name="service_piano_test_playing">Scala di prova per suonare il pianoforte.</string>
+    <string name="service_piano_test_playing">Riproduzione della scala di prova del pianoforte.</string>
     <string name="service_piano_test_stopped">Test del pianoforte interrotto.</string>
     <string name="service_playback_error_detail">Errore di riproduzione: %1$s</string>
     <string name="service_playback_failed">Riproduzione non riuscita</string>
@@ -577,7 +577,7 @@
     <string name="service_saved_adapter_default">BLE MIDI Adattatore %1$s</string>
     <string name="service_scan_list_missing">Il dispositivo BLE MIDI non è nell\'elenco di scansione corrente. Eseguire nuovamente la scansione con il dispositivo acceso.</string>
     <string name="service_scanning_nearby">Scansione dei dispositivi BLE e Android MIDI nelle vicinanze...</string>
-    <string name="service_seeking_to">Cerco %1$s.</string>
+    <string name="service_seeking_to">Spostamento a %1$s</string>
     <string name="service_skip_next">Salto al brano successivo.</string>
     <string name="service_skip_previous">Ritorno indietro di una traccia.</string>
     <string name="service_stop_cleanup">Interrompi pulizia inviata: note, pedali e controller cancellati.</string>
@@ -607,4 +607,6 @@
     <string name="service_recording_checkpoint_failed">La registrazione continua, ma non è stato possibile aggiornare la copia di recupero: %1$s</string>
     <string name="service_recording_resolve_pending">Salva o elimina la registrazione in sospeso prima di iniziarne un’altra. Puoi anche esportarne una copia; l’originale resterà in sospeso.</string>
     <string name="service_recording_copy_exported">Copia esportata. La registrazione originale è ancora in sospeso; salvala nella libreria o eliminala.</string>
+    <string name="dmca_policy">DMCA / Politica di rimozione dei contenuti</string>
+    <string name="about_public_service_value">APS NoteCast è offerto da Alex\'s Piano Service LLC come servizio per la comunità.</string>
 </resources>

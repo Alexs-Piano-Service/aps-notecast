@@ -45,13 +45,18 @@ if [[ ! -f "$UNSIGNED_AAB" ]]; then
 fi
 
 rm -f "$SIGNED_AAB"
-jarsigner \
-  -keystore "$APS_NOTECAST_KEYSTORE" \
-  -storepass "$APS_NOTECAST_KEYSTORE_PASSWORD" \
-  -keypass "${APS_NOTECAST_KEY_PASSWORD:-$APS_NOTECAST_KEYSTORE_PASSWORD}" \
-  -signedjar "$SIGNED_AAB" \
-  "$UNSIGNED_AAB" \
-  "$APS_NOTECAST_KEY_ALIAS"
+(
+  # Keep passwords out of command arguments and accept plain signing-file assignments.
+  export APS_NOTECAST_KEYSTORE_PASSWORD
+  export APS_NOTECAST_KEY_PASSWORD="${APS_NOTECAST_KEY_PASSWORD:-$APS_NOTECAST_KEYSTORE_PASSWORD}"
+  jarsigner \
+    -keystore "$APS_NOTECAST_KEYSTORE" \
+    -storepass:env APS_NOTECAST_KEYSTORE_PASSWORD \
+    -keypass:env APS_NOTECAST_KEY_PASSWORD \
+    -signedjar "$SIGNED_AAB" \
+    "$UNSIGNED_AAB" \
+    "$APS_NOTECAST_KEY_ALIAS"
+)
 
 jarsigner -verify -verbose -certs "$SIGNED_AAB" >/dev/null
 

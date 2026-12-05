@@ -15,7 +15,7 @@
     <string name="battery_recommendation_title">Empfohlene Akkueinstellung</string>
     <string name="battery_recommendation_message">Setzen Sie für zuverlässige Bluetooth-MIDI-Wiedergabe im Hintergrund die Akkunutzung von APS NoteCast auf Uneingeschränkt und erlauben Sie Hintergrundaktivität. Deaktivieren Sie auf Xiaomi/POCO/HyperOS auch den Energiesparmodus für diese App.</string>
     <string name="battery_recommendation_button">App-Akkueinstellungen öffnen</string>
-    <string name="action_add">Add</string>
+    <string name="action_add">Hinzufügen</string>
     <string name="action_add_files">Dateien hinzufügen</string>
     <string name="action_add_midi">MIDI hinzufügen</string>
     <string name="action_apply">Anwenden</string>
@@ -24,7 +24,7 @@
     <string name="action_cancel">Abbrechen</string>
     <string name="action_change">Ändern</string>
     <string name="action_clear">Löschen</string>
-    <string name="action_clear_shown">Klar angezeigt</string>
+    <string name="action_clear_shown">Angezeigte abwählen</string>
     <string name="action_close">Schließen</string>
     <string name="action_color">Farbe</string>
     <string name="action_connect">Verbinden</string>
@@ -54,7 +54,7 @@
     <string name="action_save">Speichern</string>
     <string name="action_scan_again">Erneut scannen</string>
     <string name="action_search">Suchen</string>
-    <string name="action_select_shown">Angezeigte Auswahl</string>
+    <string name="action_select_shown">Angezeigte auswählen</string>
     <string name="action_send_report">Bericht senden</string>
     <string name="action_share">Teilen</string>
     <string name="action_share_midi">Teilen Sie MIDI</string>
@@ -63,7 +63,7 @@
     <string name="action_start">Start</string>
     <string name="action_stop">Stopp</string>
     <string name="action_stop_loading">Laden stoppen</string>
-    <string name="action_switch">Schalter</string>
+    <string name="action_switch">Wechseln</string>
     <string name="action_turn_on">Einschalten</string>
     <string name="cd_add_files_to_playlist">MIDI-Dateien zu %1$s hinzufügen</string>
     <string name="cd_aps_logo">Alex\'s Piano Service-Logo</string>
@@ -75,7 +75,7 @@
     <string name="cd_clear_search">Suche löschen</string>
     <string name="cd_clear_selection">Auswahl löschen</string>
     <string name="cd_close">Schließen</string>
-    <string name="cd_collapse_all_letters">Alle Briefabschnitte einklappen</string>
+    <string name="cd_collapse_all_letters">Alle Buchstabenabschnitte einklappen</string>
     <string name="cd_collapse_title">%1$s reduzieren</string>
     <string name="cd_downloaded">Heruntergeladen</string>
     <string name="cd_expand_all_letters">Erweitern Sie alle Buchstabenabschnitte</string>
@@ -531,8 +531,8 @@
     <string name="service_pedal_test_chord_on">Pedaltest: Sustain an, C-Dur-Akkord spielen.</string>
     <string name="service_pedal_test_off">Pedaltest Sustain aus.</string>
     <string name="service_pedal_test_on">Pedaltest Sustain ein.</string>
-    <string name="service_piano_test_finished">Klaviertestskala abgeschlossen.</string>
-    <string name="service_piano_test_playing">Testskala zum Klavierspielen.</string>
+    <string name="service_piano_test_finished">Klavier-Testtonleiter beendet.</string>
+    <string name="service_piano_test_playing">Klavier-Testtonleiter wird abgespielt.</string>
     <string name="service_piano_test_stopped">Klaviertest gestoppt.</string>
     <string name="service_playback_error_detail">Wiedergabefehler: %1$s</string>
     <string name="service_playback_failed">Wiedergabe fehlgeschlagen</string>
@@ -577,7 +577,7 @@
     <string name="service_saved_adapter_default">BLE MIDI Adapter %1$s</string>
     <string name="service_scan_list_missing">Das BLE MIDI-Gerät ist nicht in der aktuellen Scan-Liste. Scannen Sie erneut, während das Gerät eingeschaltet ist.</string>
     <string name="service_scanning_nearby">BLE- und Android MIDI-Geräte in der Nähe werden gescannt...</string>
-    <string name="service_seeking_to">Suche nach %1$s.</string>
+    <string name="service_seeking_to">Springe zu %1$s</string>
     <string name="service_skip_next">Springen zum nächsten Titel.</string>
     <string name="service_skip_previous">Einen Titel zurückgehen.</string>
     <string name="service_stop_cleanup">Bereinigung stoppen gesendet: Noten, Pedale und Controller gelöscht.</string>
@@ -607,4 +607,6 @@
     <string name="service_recording_checkpoint_failed">Die Aufnahme läuft weiter, aber die Wiederherstellungskopie konnte nicht aktualisiert werden: %1$s</string>
     <string name="service_recording_resolve_pending">Speichern oder verwerfen Sie die ungespeicherte Aufnahme, bevor Sie eine neue starten. Sie können auch eine Kopie exportieren; das Original bleibt dabei ungespeichert.</string>
     <string name="service_recording_copy_exported">Kopie exportiert. Die Originalaufnahme ist noch ungespeichert. Speichern Sie sie in der Bibliothek oder verwerfen Sie sie.</string>
+    <string name="dmca_policy">DMCA / Richtlinie zur Entfernung von Inhalten</string>
+    <string name="about_public_service_value">APS NoteCast wird von Alex\'s Piano Service LLC als Dienst für die Allgemeinheit bereitgestellt.</string>
 </resources>

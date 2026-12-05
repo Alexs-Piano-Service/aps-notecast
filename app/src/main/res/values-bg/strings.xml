@@ -24,7 +24,7 @@
     <string name="action_cancel">Отказ</string>
     <string name="action_change">Промяна</string>
     <string name="action_clear">Изчисти</string>
-    <string name="action_clear_shown">Ясно е показано</string>
+    <string name="action_clear_shown">Отмяна на избора на показаните</string>
     <string name="action_close">Затваряне</string>
     <string name="action_color">Цвят</string>
     <string name="action_connect">Свързване</string>
@@ -44,7 +44,7 @@
     <string name="action_new_playlist">Нов плейлист</string>
     <string name="action_not_now">Не сега</string>
     <string name="action_previous">Предишен</string>
-    <string name="action_play_scale">Възпроизвеждане на скалата</string>
+    <string name="action_play_scale">Възпроизвеждане на гама</string>
     <string name="action_playlist">Плейлист</string>
     <string name="action_purge_library">Изчистване на библиотека</string>
     <string name="action_record">Запис</string>
@@ -54,7 +54,7 @@
     <string name="action_save">Запазване</string>
     <string name="action_scan_again">Сканирайте отново</string>
     <string name="action_search">Търсене</string>
-    <string name="action_select_shown">Изберете показаното</string>
+    <string name="action_select_shown">Избор на показаните</string>
     <string name="action_send_report">Изпращане на отчет</string>
     <string name="action_share">Споделете</string>
     <string name="action_share_midi">Споделете MIDI</string>
@@ -63,7 +63,7 @@
     <string name="action_start">Старт</string>
     <string name="action_stop">Стоп</string>
     <string name="action_stop_loading">Спрете зареждането</string>
-    <string name="action_switch">Превключване</string>
+    <string name="action_switch">Смяна</string>
     <string name="action_turn_on">Включете</string>
     <string name="cd_add_files_to_playlist">Добавете MIDI файлове към %1$s</string>
     <string name="cd_aps_logo">Логото на Alex\'s Piano Service</string>
@@ -531,8 +531,8 @@
     <string name="service_pedal_test_chord_on">Тест на педала: включен сустейн, свирене на до мажорен акорд.</string>
     <string name="service_pedal_test_off">Тестът на педала е изключен.</string>
     <string name="service_pedal_test_on">Тестът на педала е включен.</string>
-    <string name="service_piano_test_finished">Тестовата скала на пиано е завършена.</string>
-    <string name="service_piano_test_playing">Тестова скала за свирене на пиано.</string>
+    <string name="service_piano_test_finished">Възпроизвеждането на тестовата гама за пиано приключи.</string>
+    <string name="service_piano_test_playing">Възпроизвежда се тестова гама за пиано.</string>
     <string name="service_piano_test_stopped">Тестът на пиано спря.</string>
     <string name="service_playback_error_detail">Грешка при възпроизвеждане: %1$s</string>
     <string name="service_playback_failed">Неуспешно възпроизвеждане</string>
@@ -577,7 +577,7 @@
     <string name="service_saved_adapter_default">BLE MIDI адаптер %1$s</string>
     <string name="service_scan_list_missing">Това устройство BLE MIDI не е в текущия списък за сканиране. Сканирайте отново с включено устройство.</string>
     <string name="service_scanning_nearby">Сканиране на близки BLE и Android MIDI устройства...</string>
-    <string name="service_seeking_to">Търсене на %1$s.</string>
+    <string name="service_seeking_to">Преминаване към %1$s</string>
     <string name="service_skip_next">Преминаване към следващата песен.</string>
     <string name="service_skip_previous">Връщане една песен назад.</string>
     <string name="service_stop_cleanup">Изпратено почистване на стоп: нотите, педалите и контролерите са изчистени.</string>
@@ -607,4 +607,6 @@
     <string name="service_recording_checkpoint_failed">Записът продължава, но копието за възстановяване не може да бъде актуализирано: %1$s</string>
     <string name="service_recording_resolve_pending">Запазете или отхвърлете незапазения запис, преди да започнете нов. Можете и да експортирате копие; оригиналът ще остане незапазен.</string>
     <string name="service_recording_copy_exported">Копието е експортирано. Оригиналният запис все още чака запазване; запазете го в библиотеката или го отхвърлете.</string>
+    <string name="dmca_policy">DMCA / Правила за премахване на съдържание</string>
+    <string name="about_public_service_value">APS NoteCast се предоставя от Alex\'s Piano Service LLC като услуга за обществеността.</string>
 </resources>

@@ -1171,9 +1171,9 @@ class MidiRepository(private val context: Context) {
                     put("importedAtMs", item.importedAtMs)
                     put("notes", item.notes)
                     item.artworkFileName?.safeArtworkFileName()?.let { put("artworkFileName", it) }
-                    if (file.exists()) {
-                        put("contentBase64", Base64.encodeToString(file.readBytes(), Base64.NO_WRAP))
-                    }
+                    // A backup with a missing payload cannot be safely restored.
+                    // Let the caller report export failure instead of claiming success.
+                    put("contentBase64", Base64.encodeToString(file.readBytes(), Base64.NO_WRAP))
                 })
             }
         })
@@ -1206,12 +1206,19 @@ class MidiRepository(private val context: Context) {
     fun restoreBackupJson(json: String): LibrarySnapshot {
         val previous = load()
         val root = JSONObject(json)
-        val fileArray = root.optJSONArray("files") ?: JSONArray()
+        // Restore replaces the current catalog. Never treat unrelated or incomplete JSON
+        // as an empty backup, or silently skip entries before deleting the old files.
+        val fileArray = root.getJSONArray("files")
+        val artworkArray = if (root.has("artwork")) root.getJSONArray("artwork") else JSONArray()
+        val backupPlaylists = if (root.has("playlists")) root.getJSONArray("playlists").toPlaylists(strict = true)
+            else emptyList()
+        require(backupPlaylists.map { it.id }.distinct().size == backupPlaylists.size) {
+            "Duplicate playlist IDs in backup"
+        }
         val restoredFiles = mutableListOf<MidiLibraryItem>()
         val newArtifacts = mutableListOf<File>()
         val updated = try {
             val restoredArtwork = mutableMapOf<String, String>()
-            val artworkArray = root.optJSONArray("artwork") ?: JSONArray()
             for (index in 0 until artworkArray.length()) {
                 val obj = artworkArray.optJSONObject(index) ?: continue
                 val sourceName = obj.optString("storedFileName").safeArtworkFileName() ?: continue
@@ -1227,16 +1234,21 @@ class MidiRepository(private val context: Context) {
                 restoredArtwork[sourceName] = file.name
             }
             for (index in 0 until fileArray.length()) {
-                val obj = fileArray.optJSONObject(index) ?: continue
-                val encoded = obj.optString("contentBase64", "")
-                if (encoded.isBlank()) continue
+                val obj = fileArray.getJSONObject(index)
+                val encoded = obj.getString("contentBase64")
+                require(encoded.isNotBlank()) { "Missing MIDI content at index $index" }
+                val id = obj.optString("id", UUID.randomUUID().toString())
+                require(id.isNotBlank()) { "Invalid MIDI library entry at index $index" }
+                val bytes = Base64.decode(encoded, Base64.DEFAULT)
+                // Valid base64 can still contain a truncated or unrelated file.
+                MidiFileParser.parse(bytes, obj.optString("originalName", "Restored MIDI"))
                 // New local names keep both path traversal and an interrupted restore from damaging existing files.
                 val storedName = "${UUID.randomUUID()}.mid"
                 val file = File(midiDir, storedName)
                 newArtifacts += file
-                file.writeBytes(Base64.decode(encoded, Base64.DEFAULT))
+                file.writeBytes(bytes)
                 restoredFiles += MidiLibraryItem(
-                    id = obj.optString("id", UUID.randomUUID().toString()),
+                    id = id,
                     title = obj.optString("title", obj.optString("originalName", "Restored MIDI").removeMidiExtension()),
                     originalName = obj.optString("originalName", File(obj.optString("storedFileName", storedName)).name),
                     storedFileName = storedName,
@@ -1252,9 +1264,9 @@ class MidiRepository(private val context: Context) {
                 else emptyList()
             val restoredIds = (restoredFiles + linkedFiles).map { it.id }.toSet()
             require(restoredIds.size == restoredFiles.size + linkedFiles.size) { "Duplicate MIDI library entry IDs" }
-            val playlists = root.optJSONArray("playlists")?.toPlaylists()
-                ?.map { playlist -> playlist.copy(itemIds = playlist.itemIds.filter { it in restoredIds }) }
-                ?: emptyList()
+            val playlists = backupPlaylists.map { playlist ->
+                playlist.copy(itemIds = playlist.itemIds.filter { it in restoredIds })
+            }
             save(
                 LibrarySnapshot(
                     files = restoredFiles,

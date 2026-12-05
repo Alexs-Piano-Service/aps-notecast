@@ -24,7 +24,7 @@
     <string name="action_cancel">Anuluj</string>
     <string name="action_change">Zmień</string>
     <string name="action_clear">Wyczyść</string>
-    <string name="action_clear_shown">Wyczyść pokazane</string>
+    <string name="action_clear_shown">Odznacz widoczne</string>
     <string name="action_close">Zamknij</string>
     <string name="action_color">Kolor</string>
     <string name="action_connect">Połącz</string>
@@ -44,7 +44,7 @@
     <string name="action_new_playlist">Nowa lista odtwarzania</string>
     <string name="action_not_now">Nie teraz</string>
     <string name="action_previous">Poprzedni</string>
-    <string name="action_play_scale">Odtwórz skalę</string>
+    <string name="action_play_scale">Odtwórz gamę</string>
     <string name="action_playlist">Lista odtwarzania</string>
     <string name="action_purge_library">Usuń bibliotekę</string>
     <string name="action_record">Nagraj</string>
@@ -54,7 +54,7 @@
     <string name="action_save">Zapisz</string>
     <string name="action_scan_again">Zeskanuj ponownie</string>
     <string name="action_search">Szukaj</string>
-    <string name="action_select_shown">Wybierz pokazany</string>
+    <string name="action_select_shown">Zaznacz widoczne</string>
     <string name="action_send_report">Wyślij raport</string>
     <string name="action_share">Udostępnij</string>
     <string name="action_share_midi">Udostępnij MIDI</string>
@@ -63,7 +63,7 @@
     <string name="action_start">Rozpocznij</string>
     <string name="action_stop">Zatrzymaj się</string>
     <string name="action_stop_loading">Zatrzymaj ładowanie</string>
-    <string name="action_switch">Przełącznik</string>
+    <string name="action_switch">Przełącz</string>
     <string name="action_turn_on">Włącz</string>
     <string name="cd_add_files_to_playlist">Dodaj pliki MIDI do %1$s</string>
     <string name="cd_aps_logo">Logo serwisu fortepianowego Alexa</string>
@@ -514,8 +514,8 @@
     <string name="service_pedal_test_chord_on">Test pedału: podtrzymanie włączone, gra akordu C-dur.</string>
     <string name="service_pedal_test_off">Podtrzymanie testu pedału wyłączone.</string>
     <string name="service_pedal_test_on">Test pedału trwa.</string>
-    <string name="service_piano_test_finished">Ukończono skalę testową fortepianu.</string>
-    <string name="service_piano_test_playing">Skala testowa gry na pianinie.</string>
+    <string name="service_piano_test_finished">Odtwarzanie gamy testowej fortepianu zakończone.</string>
+    <string name="service_piano_test_playing">Odtwarzanie gamy testowej fortepianu.</string>
     <string name="service_piano_test_stopped">Test fortepianu zatrzymany.</string>
     <string name="service_playback_error_detail">Błąd odtwarzania: %1$s</string>
     <string name="service_playback_failed">Odtwarzanie nie powiodło się</string>
@@ -560,7 +560,7 @@
     <string name="service_saved_adapter_default">BLE MIDI Adapter %1$s</string>
     <string name="service_scan_list_missing">Tego urządzenia BLE MIDI nie ma na bieżącej liście skanowania. Skanuj ponownie przy włączonym urządzeniu.</string>
     <string name="service_scanning_nearby">Skanowanie pobliskich urządzeń BLE i Android MIDI...</string>
-    <string name="service_seeking_to">Szukam %1$s.</string>
+    <string name="service_seeking_to">Przechodzenie do %1$s</string>
     <string name="service_skip_next">Przeskok do następnego utworu.</string>
     <string name="service_skip_previous">Cofamy się o jeden utwór.</string>
     <string name="service_stop_cleanup">Wysłano czyszczenie zatrzymania: nuty, pedały i kontrolery wyczyszczone.</string>
@@ -607,4 +607,6 @@
     <string name="service_recording_checkpoint_failed">Nagrywanie trwa, ale nie można zaktualizować kopii odzyskiwania: %1$s</string>
     <string name="service_recording_resolve_pending">Zapisz lub odrzuć oczekujące nagranie przed rozpoczęciem kolejnego. Możesz też wyeksportować kopię; oryginał nadal będzie oczekiwał na zapis.</string>
     <string name="service_recording_copy_exported">Kopia została wyeksportowana. Oryginalne nagranie nadal oczekuje na zapis; zapisz je w bibliotece lub odrzuć.</string>
+    <string name="dmca_policy">DMCA / Zasady usuwania treści</string>
+    <string name="about_public_service_value">APS NoteCast jest udostępniany przez Alex\'s Piano Service LLC jako usługa dla społeczności.</string>
 </resources>

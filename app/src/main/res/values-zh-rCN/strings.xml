@@ -24,7 +24,7 @@
     <string name="action_cancel">取消</string>
     <string name="action_change">改变</string>
     <string name="action_clear">清除</string>
-    <string name="action_clear_shown">清晰显示</string>
+    <string name="action_clear_shown">取消选择显示的文件</string>
     <string name="action_close">关闭</string>
     <string name="action_color">颜色</string>
     <string name="action_connect">连接</string>
@@ -44,7 +44,7 @@
     <string name="action_new_playlist">新播放列表</string>
     <string name="action_not_now">现在不行</string>
     <string name="action_previous">上一页</string>
-    <string name="action_play_scale">游戏音阶</string>
+    <string name="action_play_scale">播放音阶</string>
     <string name="action_playlist">播放列表</string>
     <string name="action_purge_library">清除库</string>
     <string name="action_record">记录</string>
@@ -54,7 +54,7 @@
     <string name="action_save">保存</string>
     <string name="action_scan_again">再次扫描</string>
     <string name="action_search">搜索</string>
-    <string name="action_select_shown">选择所示</string>
+    <string name="action_select_shown">选择显示的文件</string>
     <string name="action_send_report">发送报告</string>
     <string name="action_share">分享</string>
     <string name="action_share_midi">分享 MIDI</string>
@@ -63,7 +63,7 @@
     <string name="action_start">开始</string>
     <string name="action_stop">停止</string>
     <string name="action_stop_loading">停止加载</string>
-    <string name="action_switch">开关</string>
+    <string name="action_switch">切换</string>
     <string name="action_turn_on">开启</string>
     <string name="cd_add_files_to_playlist">将 MIDI 文件添加到 %1$s</string>
     <string name="cd_aps_logo">亚历克斯钢琴服务标志</string>
@@ -225,7 +225,7 @@
     <string name="external_status_searching">正在搜索...</string>
     <string name="label_all_songs">所有歌曲</string>
     <string name="label_alphabetical">按字母顺序</string>
-    <string name="label_channel">章节 %1$d</string>
+    <string name="label_channel">通道 %1$d</string>
     <string name="label_channels">通道 %1$s</string>
     <string name="label_main_volume">主卷</string>
     <string name="label_midi_channel">MIDI通道</string>
@@ -514,8 +514,8 @@
     <string name="service_pedal_test_chord_on">踏板测试：延音，演奏C大调和弦。</string>
     <string name="service_pedal_test_off">踏板测试维持关闭。</string>
     <string name="service_pedal_test_on">踏板测试持续。</string>
-    <string name="service_piano_test_finished">钢琴测试音阶完成。</string>
-    <string name="service_piano_test_playing">弹奏钢琴测试音阶。</string>
+    <string name="service_piano_test_finished">钢琴测试音阶播放完毕。</string>
+    <string name="service_piano_test_playing">正在播放钢琴测试音阶。</string>
     <string name="service_piano_test_stopped">钢琴测试停止。</string>
     <string name="service_playback_error_detail">播放错误：%1$s</string>
     <string name="service_playback_failed">播放失败</string>
@@ -560,7 +560,7 @@
     <string name="service_saved_adapter_default">BLE MIDI 适配器 %1$s</string>
     <string name="service_scan_list_missing">该 BLE MIDI 设备不在当前扫描列表中。在设备开机的情况下再次扫描。</string>
     <string name="service_scanning_nearby">正在扫描附近的 BLE 和 Android MIDI 设备...</string>
-    <string name="service_seeking_to">正在寻找%1$s。</string>
+    <string name="service_seeking_to">正在跳转至 %1$s</string>
     <string name="service_skip_next">跳至下一曲目。</string>
     <string name="service_skip_previous">返回一首曲目。</string>
     <string name="service_stop_cleanup">发送停止清理：清除音符、踏板和控制器。</string>
@@ -607,4 +607,6 @@
     <string name="service_recording_checkpoint_failed">录音仍在继续，但无法更新恢复副本：%1$s</string>
     <string name="service_recording_resolve_pending">开始新的录音前，请保存或丢弃未保存的录音。您也可以导出副本，但原始录音仍会保持待保存状态。</string>
     <string name="service_recording_copy_exported">副本已导出。原始录音仍未保存，请将其保存到曲库或丢弃。</string>
+    <string name="dmca_policy">DMCA / 内容移除政策</string>
+    <string name="about_public_service_value">APS NoteCast 由 Alex\'s Piano Service LLC 作为公益服务提供。</string>
 </resources>

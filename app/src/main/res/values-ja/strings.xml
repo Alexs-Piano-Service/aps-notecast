@@ -24,7 +24,7 @@
     <string name="action_cancel">キャンセル</string>
     <string name="action_change">変更</string>
     <string name="action_clear">クリア</string>
-    <string name="action_clear_shown">クリア表示</string>
+    <string name="action_clear_shown">表示中のファイルの選択を解除</string>
     <string name="action_close">閉じる</string>
     <string name="action_color">カラー</string>
     <string name="action_connect">接続する</string>
@@ -44,7 +44,7 @@
     <string name="action_new_playlist">新しいプレイリスト</string>
     <string name="action_not_now">今ではありません</string>
     <string name="action_previous">前へ</string>
-    <string name="action_play_scale">プレイスケール</string>
+    <string name="action_play_scale">音階を再生</string>
     <string name="action_playlist">プレイリスト</string>
     <string name="action_purge_library">ライブラリをパージする</string>
     <string name="action_record">記録</string>
@@ -54,7 +54,7 @@
     <string name="action_save">保存</string>
     <string name="action_scan_again">再スキャン</string>
     <string name="action_search">検索</string>
-    <string name="action_select_shown">表示されているものを選択してください</string>
+    <string name="action_select_shown">表示中のファイルを選択</string>
     <string name="action_send_report">レポートの送信</string>
     <string name="action_share">シェアする</string>
     <string name="action_share_midi">MIDI を共有する</string>
@@ -63,7 +63,7 @@
     <string name="action_start">開始</string>
     <string name="action_stop">停止</string>
     <string name="action_stop_loading">ロードを停止します</string>
-    <string name="action_switch">スイッチ</string>
+    <string name="action_switch">切り替え</string>
     <string name="action_turn_on">オンにする</string>
     <string name="cd_add_files_to_playlist">MIDI ファイルを %1$s に追加</string>
     <string name="cd_aps_logo">Alex\'s Piano Service ロゴ</string>
@@ -514,8 +514,8 @@
     <string name="service_pedal_test_chord_on">ペダル テスト: サステインをオンにして、C メジャー コードを演奏します。</string>
     <string name="service_pedal_test_off">ペダルテストサステインオフ。</string>
     <string name="service_pedal_test_on">ペダルテストサステインオン。</string>
-    <string name="service_piano_test_finished">ピアノのテストスケールが完成しました。</string>
-    <string name="service_piano_test_playing">ピアノ演奏テストスケール。</string>
+    <string name="service_piano_test_finished">ピアノテスト用の音階の再生が完了しました。</string>
+    <string name="service_piano_test_playing">ピアノテスト用の音階を再生中。</string>
     <string name="service_piano_test_stopped">ピアノのテストが停止されました。</string>
     <string name="service_playback_error_detail">再生エラー: %1$s</string>
     <string name="service_playback_failed">再生に失敗しました</string>
@@ -560,7 +560,7 @@
     <string name="service_saved_adapter_default">BLE MIDI アダプター %1$s</string>
     <string name="service_scan_list_missing">その BLE MIDI デバイスは現在のスキャン リストにありません。デバイスの電源を入れた状態で再度スキャンしてください。</string>
     <string name="service_scanning_nearby">近くの BLE および Android MIDI デバイスをスキャンしています...</string>
-    <string name="service_seeking_to">%1$s を探しています。</string>
+    <string name="service_seeking_to">%1$s に移動中</string>
     <string name="service_skip_next">次のトラックにスキップします。</string>
     <string name="service_skip_previous">1 曲前に戻ります。</string>
     <string name="service_stop_cleanup">クリーンアップの停止が送信されました: ノート、ペダル、コントローラーがクリアされました。</string>
@@ -607,4 +607,6 @@
     <string name="service_recording_checkpoint_failed">録音は続行していますが、復元用コピーを更新できませんでした：%1$s</string>
     <string name="service_recording_resolve_pending">新しい録音を始める前に、未保存の録音を保存または破棄してください。コピーを書き出すこともできますが、元の録音は未保存のまま残ります。</string>
     <string name="service_recording_copy_exported">コピーを書き出しました。元の録音はまだ未保存です。ライブラリに保存するか、破棄してください。</string>
+    <string name="dmca_policy">DMCA / コンテンツ削除ポリシー</string>
+    <string name="about_public_service_value">APS NoteCast は、Alex\'s Piano Service LLC が公益的なサービスとして提供しています。</string>
 </resources>

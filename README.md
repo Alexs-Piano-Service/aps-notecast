@@ -38,6 +38,8 @@
 
 APS NoteCast has no subscriptions, in-app purchases, advertising, analytics, or paid music catalog.
 
+The app includes English, Spanish, French, German, Italian, Portuguese, Brazilian Portuguese, Dutch, Polish, Japanese, Korean, Simplified Chinese, and Bulgarian translations.
+
 ## Feature tour
 
 These illustrative interface previews are deterministic showcase renders based on the app's real Compose UI, labels, bundled demo files, and supported states.

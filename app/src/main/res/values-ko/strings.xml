@@ -24,7 +24,7 @@
     <string name="action_cancel">취소</string>
     <string name="action_change">변경</string>
     <string name="action_clear">지우기</string>
-    <string name="action_clear_shown">명확하게 표시됨</string>
+    <string name="action_clear_shown">표시된 파일 선택 해제</string>
     <string name="action_close">닫기</string>
     <string name="action_color">색상</string>
     <string name="action_connect">연결</string>
@@ -44,7 +44,7 @@
     <string name="action_new_playlist">새로운 재생목록</string>
     <string name="action_not_now">지금은 아니야</string>
     <string name="action_previous">이전</string>
-    <string name="action_play_scale">스케일 재생</string>
+    <string name="action_play_scale">음계 재생</string>
     <string name="action_playlist">재생목록</string>
     <string name="action_purge_library">라이브러리 제거</string>
     <string name="action_record">기록</string>
@@ -54,7 +54,7 @@
     <string name="action_save">저장</string>
     <string name="action_scan_again">다시 스캔</string>
     <string name="action_search">검색</string>
-    <string name="action_select_shown">표시 선택</string>
+    <string name="action_select_shown">표시된 파일 선택</string>
     <string name="action_send_report">보고서 보내기</string>
     <string name="action_share">공유</string>
     <string name="action_share_midi">MIDI 공유</string>
@@ -63,7 +63,7 @@
     <string name="action_start">시작</string>
     <string name="action_stop">중지</string>
     <string name="action_stop_loading">로딩 중지</string>
-    <string name="action_switch">스위치</string>
+    <string name="action_switch">전환</string>
     <string name="action_turn_on">켜기</string>
     <string name="cd_add_files_to_playlist">%1$s에 MIDI 파일 추가</string>
     <string name="cd_aps_logo">알렉스의 피아노 서비스 로고</string>
@@ -74,7 +74,7 @@
     <string name="cd_clear_search">검색 지우기</string>
     <string name="cd_clear_selection">선택 취소</string>
     <string name="cd_close">닫기</string>
-    <string name="cd_collapse_all_letters">모든 편지 섹션 접기</string>
+    <string name="cd_collapse_all_letters">모든 글자 섹션 접기</string>
     <string name="cd_collapse_title">%1$s 접기</string>
     <string name="cd_downloaded">다운로드됨</string>
     <string name="cd_expand_all_letters">모든 문자 섹션 확장</string>
@@ -514,8 +514,8 @@
     <string name="service_pedal_test_chord_on">페달 테스트: 지속, C 메이저 코드 연주.</string>
     <string name="service_pedal_test_off">페달 테스트 지속이 꺼졌습니다.</string>
     <string name="service_pedal_test_on">페달 테스트가 지속됩니다.</string>
-    <string name="service_piano_test_finished">피아노 테스트 스케일이 완성되었습니다.</string>
-    <string name="service_piano_test_playing">피아노 테스트 스케일 연주.</string>
+    <string name="service_piano_test_finished">피아노 테스트 음계 재생이 완료되었습니다.</string>
+    <string name="service_piano_test_playing">피아노 테스트 음계를 재생하는 중입니다.</string>
     <string name="service_piano_test_stopped">피아노 테스트가 중단되었습니다.</string>
     <string name="service_playback_error_detail">재생 오류: %1$s</string>
     <string name="service_playback_failed">재생 실패</string>
@@ -560,7 +560,7 @@
     <string name="service_saved_adapter_default">BLE MIDI 어댑터 %1$s</string>
     <string name="service_scan_list_missing">해당 BLE MIDI 장치는 현재 검색 목록에 없습니다. 장치의 전원을 켠 상태에서 다시 스캔하세요.</string>
     <string name="service_scanning_nearby">근처의 BLE 및 Android MIDI 장치를 검색하는 중...</string>
-    <string name="service_seeking_to">%1$s를 찾고 있습니다.</string>
+    <string name="service_seeking_to">%1$s 위치로 이동 중</string>
     <string name="service_skip_next">다음 트랙으로 건너뛰는 중입니다.</string>
     <string name="service_skip_previous">한 트랙 뒤로 이동합니다.</string>
     <string name="service_stop_cleanup">정지 정리 전송됨: 음표, 페달 및 컨트롤러가 지워졌습니다.</string>
@@ -607,4 +607,6 @@
     <string name="service_recording_checkpoint_failed">녹음은 계속되지만 복구 사본을 업데이트할 수 없습니다: %1$s</string>
     <string name="service_recording_resolve_pending">새 녹음을 시작하기 전에 저장되지 않은 녹음을 저장하거나 삭제하세요. 사본을 내보낼 수도 있지만 원본은 저장되지 않은 상태로 남습니다.</string>
     <string name="service_recording_copy_exported">사본을 내보냈습니다. 원본 녹음은 아직 저장되지 않았습니다. 라이브러리에 저장하거나 삭제하세요.</string>
+    <string name="dmca_policy">DMCA / 콘텐츠 삭제 정책</string>
+    <string name="about_public_service_value">APS NoteCast는 Alex\'s Piano Service LLC에서 공익 서비스로 제공합니다.</string>
 </resources>

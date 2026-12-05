@@ -14,6 +14,14 @@ All notable changes to APS NoteCast are documented here.
 
 - Release builds now shrink unused resources alongside R8 code optimization, using Android Gradle Plugin 9.0.1 and Gradle 9.1.0.
 - Migrated to AGP's built-in Kotlin support while retaining Kotlin and Compose compiler 2.3.21; release scripts now always use the repository's Gradle wrapper.
+- Localized the About screen's public-service description and removal-policy label in all 12 translations, with a repeatable locale coverage and format-argument check.
+
+### Fixed
+
+- Invalid or incomplete library backups now fail without replacing the catalog or deleting existing MIDI files. Restore validates file content and playlist structure while retaining support for older backups and intentionally empty libraries.
+- Backup export now reports a failure when a library MIDI file is missing instead of producing an incomplete backup.
+- Corrected translations for selecting and deselecting visible files, switching adapters, seeking, piano test scales, and MIDI channel labels.
+- APK signing now accepts signing files without exported variables and separate key passwords. Both release signers pass passwords through the environment instead of command-line values.
 
 ## 0.1.15 - 2026-09-20
 

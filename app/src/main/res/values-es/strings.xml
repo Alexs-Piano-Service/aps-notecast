@@ -24,7 +24,7 @@
     <string name="action_cancel">Cancelar</string>
     <string name="action_change">Cambiar</string>
     <string name="action_clear">Borrar</string>
-    <string name="action_clear_shown">Borrar mostrado</string>
+    <string name="action_clear_shown">Deseleccionar visibles</string>
     <string name="action_close">Cerrar</string>
     <string name="action_color">Color</string>
     <string name="action_connect">Conectar</string>
@@ -44,7 +44,7 @@
     <string name="action_new_playlist">Nueva lista de reproducción</string>
     <string name="action_not_now">Ahora no</string>
     <string name="action_previous">Anterior</string>
-    <string name="action_play_scale">Escala de juego</string>
+    <string name="action_play_scale">Reproducir escala</string>
     <string name="action_playlist">Lista de reproducción</string>
     <string name="action_purge_library">Purgar biblioteca</string>
     <string name="action_record">Registro</string>
@@ -54,7 +54,7 @@
     <string name="action_save">Guardar</string>
     <string name="action_scan_again">Escanear de nuevo</string>
     <string name="action_search">Buscar</string>
-    <string name="action_select_shown">Seleccionar mostrado</string>
+    <string name="action_select_shown">Seleccionar visibles</string>
     <string name="action_send_report">Enviar informe</string>
     <string name="action_share">Compartir</string>
     <string name="action_share_midi">Compartir MIDI</string>
@@ -531,8 +531,8 @@
     <string name="service_pedal_test_chord_on">Prueba de pedal: sostenido, tocando el acorde de do mayor.</string>
     <string name="service_pedal_test_off">Prueba de pedal sostenido desactivado.</string>
     <string name="service_pedal_test_on">Prueba de pedal sostenido.</string>
-    <string name="service_piano_test_finished">Escala de prueba de piano terminada.</string>
-    <string name="service_piano_test_playing">Escala de prueba de tocar el piano.</string>
+    <string name="service_piano_test_finished">Escala de prueba de piano finalizada.</string>
+    <string name="service_piano_test_playing">Reproduciendo la escala de prueba de piano.</string>
     <string name="service_piano_test_stopped">La prueba del piano se detuvo.</string>
     <string name="service_playback_error_detail">Error de reproducción: %1$s</string>
     <string name="service_playback_failed">Falló la reproducción</string>
@@ -577,7 +577,7 @@
     <string name="service_saved_adapter_default">BLE MIDI Adaptador %1$s</string>
     <string name="service_scan_list_missing">Ese dispositivo BLE MIDI no está en la lista de escaneo actual. Escanee nuevamente con el dispositivo encendido.</string>
     <string name="service_scanning_nearby">Escaneando dispositivos BLE y Android MIDI cercanos...</string>
-    <string name="service_seeking_to">Buscando a %1$s.</string>
+    <string name="service_seeking_to">Saltando a %1$s</string>
     <string name="service_skip_next">Saltar a la siguiente pista.</string>
     <string name="service_skip_previous">Retrocediendo una pista.</string>
     <string name="service_stop_cleanup">Detener la limpieza enviada: notas, pedales y controladores borrados.</string>
@@ -607,4 +607,6 @@
     <string name="service_recording_checkpoint_failed">La grabación continúa, pero no se pudo actualizar la copia de recuperación: %1$s</string>
     <string name="service_recording_resolve_pending">Guarda o descarta la grabación pendiente antes de iniciar otra. También puedes exportar una copia; el original seguirá pendiente.</string>
     <string name="service_recording_copy_exported">Copia exportada. La grabación original sigue pendiente; guárdala en la biblioteca o descártala.</string>
+    <string name="dmca_policy">DMCA / Política de retirada de contenido</string>
+    <string name="about_public_service_value">APS NoteCast es un servicio para la comunidad ofrecido por Alex\'s Piano Service LLC.</string>
 </resources>

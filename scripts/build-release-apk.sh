@@ -65,12 +65,18 @@ if [[ ! -f "$UNSIGNED_APK" ]]; then
 fi
 
 "$ZIPALIGN" -p -f 4 "$UNSIGNED_APK" "$ALIGNED_APK"
-"$APKSIGNER" sign \
-  --ks "$APS_NOTECAST_KEYSTORE" \
-  --ks-key-alias "$APS_NOTECAST_KEY_ALIAS" \
-  --ks-pass env:APS_NOTECAST_KEYSTORE_PASSWORD \
-  --out "$SIGNED_APK" \
-  "$ALIGNED_APK"
+(
+  # Signing files may use plain assignments; only the signer needs these exports.
+  export APS_NOTECAST_KEYSTORE_PASSWORD
+  export APS_NOTECAST_KEY_PASSWORD="${APS_NOTECAST_KEY_PASSWORD:-$APS_NOTECAST_KEYSTORE_PASSWORD}"
+  "$APKSIGNER" sign \
+    --ks "$APS_NOTECAST_KEYSTORE" \
+    --ks-key-alias "$APS_NOTECAST_KEY_ALIAS" \
+    --ks-pass env:APS_NOTECAST_KEYSTORE_PASSWORD \
+    --key-pass env:APS_NOTECAST_KEY_PASSWORD \
+    --out "$SIGNED_APK" \
+    "$ALIGNED_APK"
+)
 
 "$APKSIGNER" verify --verbose "$SIGNED_APK"
 

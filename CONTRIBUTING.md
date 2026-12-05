@@ -9,7 +9,8 @@ Thanks for helping improve APS NoteCast.
 3. Run:
 
 ```bash
-./gradlew :app:assembleDebug :app:lintDebug
+python3 scripts/check-translations.py
+./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
 ```
 
 Use a real Android device for BLE MIDI work. Emulators generally cannot validate WIDI pairing, Android MIDI device exposure, foreground media controls, or real disconnect behavior.
@@ -40,6 +41,7 @@ Use test copies of MIDI files whenever possible. When testing with a physical pl
 - Mention tested Android version/device when Bluetooth, media controls, or storage flows are involved.
 - Run `:app:assembleDebug`.
 - Run `:app:lintDebug`.
+- Run `:app:testDebugUnitTest` and `python3 scripts/check-translations.py`.
 - Update `CHANGELOG.md` for notable behavior, settings, safety, or compatibility changes.
 - Update `README.md` if workflows, permissions, or hardware expectations change.
 
