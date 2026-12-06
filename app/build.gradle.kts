@@ -25,7 +25,7 @@ android {
         applicationId = "com.alexanderpeppe.notecast"
         minSdk = 26
         targetSdk = 36
-        versionCode = 19
+        versionCode = 20
         versionName = "0.1.16"
 
         vectorDrawables {

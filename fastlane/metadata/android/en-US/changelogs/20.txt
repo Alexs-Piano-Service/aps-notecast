@@ -1,0 +1,1 @@
+Save channel volume, mute, and solo settings per song, with Reset song mix to restore defaults. Link device MIDI files to playlists without copying them, and locate missing files. Choose filenames or MIDI titles for your library. Invalid backups now leave your library intact. Includes clearer translations and a smaller optimized release build.
