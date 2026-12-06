@@ -110,4 +110,45 @@ class MidiMergePolicyTest {
         assertNull(MidiMergePolicy.acousticGrandProgramChange(0))
         assertNull(MidiMergePolicy.acousticGrandProgramChange(17))
     }
+
+    @Test
+    fun foldedPitchBendIsSuppressedBecauseTheChannelHasOnlyOneBendValue() {
+        // A source folded onto another part's channel cannot bring its wheel with it: the receiver
+        // holds one bend value per channel, so this would bend whatever is actually playing there.
+        assertTrue(MidiMergePolicy.shouldSuppressMergedExpression(byteArrayOf(0xE0.toByte(), 0x2B, 0x5C)))
+        assertTrue(MidiMergePolicy.shouldSuppressMergedExpression(byteArrayOf(0xE7.toByte(), 0, 0x40)))
+    }
+
+    @Test
+    fun rpnSelectionAndDataEntryAreSuppressedForAFoldedSource() {
+        // RPN 0 is pitch bend sensitivity. Letting a folded source announce +/-12 re-scales every
+        // bend the resident part writes afterwards, which is the same corruption one step earlier.
+        val rpnSelectBendRange = byteArrayOf(0xB7.toByte(), 101, 0)
+        val rpnSelectLsb = byteArrayOf(0xB7.toByte(), 100, 0)
+        val dataEntryMsb = byteArrayOf(0xB7.toByte(), 6, 12)
+        val dataEntryLsb = byteArrayOf(0xB7.toByte(), 38, 0)
+        val nrpnSelect = byteArrayOf(0xB7.toByte(), 99, 0)
+        val increment = byteArrayOf(0xB7.toByte(), 96, 1)
+        for (m in listOf(rpnSelectBendRange, rpnSelectLsb, dataEntryMsb, dataEntryLsb, nrpnSelect, increment)) {
+            assertTrue("expected suppression for ${'$'}{m.toList()}",
+                MidiMergePolicy.shouldSuppressMergedExpression(m))
+        }
+    }
+
+    @Test
+    fun notesAndOrdinaryControllersStillPassThroughAFold() {
+        // Merging parts is the point of the routing: notes must still arrive, and expression that is
+        // not per-channel state (volume, sustain, bank) is the OTHER policy's business, not this one.
+        assertFalse(MidiMergePolicy.shouldSuppressMergedExpression(byteArrayOf(0x91.toByte(), 60, 100)))
+        assertFalse(MidiMergePolicy.shouldSuppressMergedExpression(byteArrayOf(0x81.toByte(), 60, 64)))
+        assertFalse(MidiMergePolicy.shouldSuppressMergedExpression(byteArrayOf(0xB1.toByte(), 7, 100)))
+        assertFalse(MidiMergePolicy.shouldSuppressMergedExpression(byteArrayOf(0xB1.toByte(), 64, 127)))
+    }
+
+    @Test
+    fun systemMessagesAreNotThisPolicysBusiness() {
+        assertFalse(MidiMergePolicy.shouldSuppressMergedExpression(byteArrayOf(0xF0.toByte(), 0x7E, 0)))
+        assertFalse(MidiMergePolicy.shouldSuppressMergedExpression(byteArrayOf(0xFA.toByte())))
+        assertFalse(MidiMergePolicy.shouldSuppressMergedExpression(byteArrayOf()))
+    }
 }
