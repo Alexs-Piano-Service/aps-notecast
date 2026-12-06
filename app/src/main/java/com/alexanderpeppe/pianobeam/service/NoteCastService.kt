@@ -4005,6 +4005,14 @@ class NoteCastService : Service() {
             outputChannelForCurrentPlayback(sourceChannel)
         }
 
+        // Routing a source onto a different channel makes it share that channel's live state. Notes
+        // merge correctly; pitch bend and RPN do not - see MidiMergePolicy.shouldSuppressMergedExpression.
+        // Without this, a folded source's slide bends whichever part is actually playing on the
+        // shared channel, and the part that wrote the slide may not have a note on it at all.
+        if (outputChannel != sourceChannel && MidiMergePolicy.shouldSuppressMergedExpression(data)) {
+            return null
+        }
+
         val messageType = status and 0xF0
         val controller = if (data.size > 1) data[1].toInt() and 0xFF else -1
         val value = if (data.size > 2) data[2].toInt() and 0xFF else -1
