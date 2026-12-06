@@ -11,7 +11,7 @@ internal object HardwareTestSettings {
         "pedalOutputMode", "pedalValueMode", "foldChannel2IntoPianoChannel", "foldPedalsIntoPianoChannel",
         "acousticPianoInputChannel", "mergeAllInstrumentsToPianoChannel", "lockedInstrumentProgram", "velocityScalingEnabled",
         "minimumNoteVelocity", "tempoPercent", "transposeSemitones", "excludeDrumChannelFromTranspose",
-        "channelControls", "songInstrumentOverrides", "songChannelAssignments"
+        "channelControls", "songChannelControls", "songInstrumentOverrides", "songChannelAssignments"
     )
 
     fun patch(current: AppSettings, patch: JSONObject, fixtureIds: Set<String>): AppSettings {
@@ -47,6 +47,9 @@ internal object HardwareTestSettings {
                 "transposeSemitones" -> result.copy(transposeSemitones = patch.int(key, -12..12))
                 "excludeDrumChannelFromTranspose" -> result.copy(excludeDrumChannelFromTranspose = patch.boolean(key))
                 "channelControls" -> result.copy(channelControls = controls(patch.array(key)))
+                "songChannelControls" -> result.copy(songChannelControls =
+                    current.songChannelControls.filterNot { it.songId in fixtureIds } +
+                        songControls(patch.array(key), fixtureIds))
                 "songInstrumentOverrides" -> result.copy(songInstrumentOverrides =
                     current.songInstrumentOverrides.filterNot { it.songId in fixtureIds } +
                         songMaps(patch.array(key), "channelPrograms", fixtureIds, 0..127)
@@ -83,6 +86,12 @@ internal object HardwareTestSettings {
             }))
             .put("songInstrumentOverrides", JSONArray(songInstrumentOverrides.map {
                 JSONObject().put("songId", it.songId).put("channelPrograms", intMap(it.channelPrograms))
+            }))
+            .put("songChannelControls", JSONArray(songChannelControls.map { song ->
+                JSONObject().put("songId", song.songId).put("controls", JSONArray(song.controls.map {
+                    JSONObject().put("channel", it.channel).put("muted", it.muted)
+                        .put("solo", it.solo).put("volumePercent", it.volumePercent)
+                }))
             }))
             .put("songChannelAssignments", JSONArray(songChannelAssignments.map {
                 JSONObject().put("songId", it.songId).put("outputChannels", intMap(it.outputChannels))
@@ -122,6 +131,19 @@ internal object HardwareTestSettings {
             }
         }
         require(result.map { it.first }.distinct().size == result.size) { "Duplicate song entry" }
+        return result
+    }
+
+    private fun songControls(array: JSONArray, ids: Set<String>): List<SongChannelControls> {
+        require(array.length() <= ids.size) { "Too many song entries" }
+        val result = (0 until array.length()).map { index ->
+            val entry = array.get(index) as? JSONObject ?: invalid("Song entries must be objects")
+            entry.requireKeys(setOf("songId", "controls"))
+            val id = entry.string("songId")
+            require(id in ids) { "Song settings may reference only fixtures loaded in this session" }
+            SongChannelControls(id, controls(entry.array("controls")))
+        }
+        require(result.map { it.songId }.distinct().size == result.size) { "Duplicate song entry" }
         return result
     }
 }

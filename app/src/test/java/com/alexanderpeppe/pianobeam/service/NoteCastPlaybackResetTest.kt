@@ -135,6 +135,34 @@ class NoteCastPlaybackResetTest {
         assertTrue(method.invoke(service, gmModeOff) as Long > 0L)
     }
 
+    @Test
+    fun repeatedReleasedNotesDoNotAccumulateAnUnboundedCleanupBurst() {
+        repeat(100) {
+            track(midi(0x90, 60, 80))
+            track(midi(0x80, 60, 0))
+        }
+        val notes = activeNotes()
+        assertEquals(1, notes.size)
+        assertEquals("Retain one safety release, not the entire song's note-on history", 1, noteCount(notes.single()!!))
+    }
+
+    @Test
+    fun cleanupPreservesPeakOverlappingVoicesButDoesNotSumSuccessiveStacks() {
+        repeat(20) {
+            repeat(3) { track(midi(0x90, 60, 80)) }
+            track(midi(0x80, 60, 0))
+            repeat(2) { track(midi(0x90, 60, 0)) }
+        }
+        assertEquals(3, noteCount(activeNotes().single()!!))
+        track(midi(0xB0, 123, 0))
+        assertTrue(activeNotes().isEmpty())
+        track(midi(0x90, 60, 80))
+        assertEquals(1, noteCount(activeNotes().single()!!))
+    }
+
+    private fun noteCount(note: Any): Int = note.javaClass.getDeclaredField("count")
+        .apply { isAccessible = true }.getInt(note)
+
     private fun messages(data: ByteArray, roll: Any, pedals: MidiPedalFanInState): List<ByteArray> {
         val method = NoteCastService::class.java.declaredMethods.single { it.name == "playbackMessagesForEvent" }
             .apply { isAccessible = true }

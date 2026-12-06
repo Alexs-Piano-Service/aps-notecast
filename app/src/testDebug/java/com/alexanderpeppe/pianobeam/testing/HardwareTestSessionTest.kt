@@ -10,6 +10,7 @@ import com.alexanderpeppe.pianobeam.data.AppUiState
 import com.alexanderpeppe.pianobeam.data.LastPlaybackSnapshot
 import com.alexanderpeppe.pianobeam.data.PedalValueMode
 import com.alexanderpeppe.pianobeam.data.PlaybackMode
+import com.alexanderpeppe.pianobeam.data.RecordingUiState
 import com.alexanderpeppe.pianobeam.data.SongChannelAssignments
 import com.alexanderpeppe.pianobeam.midi.MidiFileWriter
 import com.alexanderpeppe.pianobeam.service.NoteCastRecordingTest
@@ -33,6 +34,7 @@ import org.robolectric.shadow.api.Shadow
 import java.util.Base64
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
+import java.util.concurrent.ExecutionException
 import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
 
@@ -150,6 +152,72 @@ class HardwareTestSessionTest {
         token = null
         assertEquals(originalSettings, service.hardwareTestSettings())
         assertEquals(67, service.state.value.volumePercent)
+    }
+
+    @Test fun recordingCommandsCannotReadOrCancelAnUnownedTake() {
+        token = command("begin").getString("token")
+        val recording = RecordingUiState(isRecording = true, title = "Unowned take", eventCount = 2)
+        state().value = state().value.copy(recording = recording)
+        for (name in listOf("record-start", "record-snapshot", "record-cancel")) {
+            assertThrows(ExecutionException::class.java) { command(name) }
+            assertEquals(recording, service.state.value.recording)
+        }
+        command("end")
+        token = null
+        assertEquals(recording, service.state.value.recording)
+        service.cancelRecording()
+        pumpUntil { !service.state.value.recording.isSaving }
+    }
+
+    @Test fun beginRejectsExistingActiveAndPendingRecordings() {
+        for (recording in listOf(RecordingUiState(isRecording = true), RecordingUiState(hasPendingRecording = true))) {
+            state().value = state().value.copy(recording = recording)
+            assertThrows(ExecutionException::class.java) { command("begin") }
+            assertEquals(recording, service.state.value.recording)
+            assertEquals(originalSettings, service.hardwareTestSettings())
+        }
+        state().value = state().value.copy(recording = RecordingUiState())
+    }
+
+    @Test fun failedRecordingStartStillRestoresSettingsAndLeavesNoPendingTake() {
+        token = command("begin").getString("token")
+        // Connected UI state alone cannot start recording: this stub has no MIDI input port.
+        assertThrows(ExecutionException::class.java) { command("record-start") }
+        command("end")
+        token = null
+        assertEquals(originalSettings, service.hardwareTestSettings())
+        assertFalse(service.state.value.recording.needsService)
+        assertFalse(service.state.value.recording.hasPendingRecording)
+        assertFalse(java.io.File(service.noBackupFilesDir, "recording.recovery").exists())
+    }
+
+    @Test fun replacingATestTakePreventsStaleCommandsAndSessionCleanupFromCancellingTheNewTake() {
+        token = command("begin").getString("token")
+        // Simulate the UI ending the fixture take and starting a new recording.
+        val session = HardwareTestProvider::class.java.getDeclaredField("session")
+            .apply { isAccessible = true }.get(provider)!!
+        session.javaClass.getDeclaredField("ownedRecordingId")
+            .apply { isAccessible = true }.set(session, "ended-fixture-take")
+        NoteCastService::class.java.getDeclaredField("recordingId")
+            .apply { isAccessible = true }.set(service, "new-user-take")
+        val recording = RecordingUiState(isRecording = true, title = "Keep this take", eventCount = 1)
+        state().value = state().value.copy(recording = recording)
+        @Suppress("UNCHECKED_CAST")
+        val events = NoteCastService::class.java.getDeclaredField("recordingEvents")
+            .apply { isAccessible = true }.get(service) as MutableList<MidiFileWriter.RecordedEvent>
+        val note = MidiFileWriter.RecordedEvent(0, byteArrayOf(0x90.toByte(), 60, 70))
+        events.add(note)
+
+        for (name in listOf("record-snapshot", "record-cancel", "end")) {
+            assertThrows(ExecutionException::class.java) { command(name) }
+            assertEquals(recording, service.state.value.recording)
+            assertEquals(listOf(note), events)
+        }
+        token = null
+        assertFalse(command("status").getBoolean("sessionActive"))
+        assertEquals(originalSettings, service.hardwareTestSettings())
+        service.cancelRecording()
+        pumpUntil { !service.state.value.recording.isSaving }
     }
 
     private fun command(name: String, fields: JSONObject = JSONObject()): JSONObject {

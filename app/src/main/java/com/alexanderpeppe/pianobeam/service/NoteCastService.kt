@@ -386,7 +386,7 @@ class NoteCastService : Service() {
 
     private val activePlaybackNotesLock = Any()
     private val activePlaybackNotes = IntArray(16 * 128)
-    private val playbackNoteOnsSinceQuiet = IntArray(16 * 128)
+    private val peakPlaybackNoteStack = IntArray(16 * 128)
     private val touchedPlaybackNotes = BooleanArray(16 * 128)
     private val sustainPedalStateLock = Any()
     private var sustainPedalChannelsMask = 0
@@ -704,6 +704,33 @@ class NoteCastService : Service() {
     internal fun hardwareTestRestoreLastPlayback(snapshot: LastPlaybackSnapshot) {
         check(BuildConfig.DEBUG && !_state.value.playback.isActive)
         _state.update { it.copy(lastPlayback = snapshot) }
+    }
+
+    internal fun hardwareTestRecordingId(): String? {
+        check(BuildConfig.DEBUG)
+        return synchronized(recordingLock) {
+            if (_state.value.recording.needsService || _state.value.recording.hasPendingRecording) {
+                pendingRecording?.id ?: recordingId
+            } else null
+        }
+    }
+
+    internal fun hardwareTestRecordingSnapshot(expectedId: String): PendingRecording? {
+        check(BuildConfig.DEBUG)
+        return synchronized(recordingLock) {
+            check(hardwareTestRecordingId() == expectedId) { "The test recording has been replaced or ended" }
+            pendingRecording ?: snapshotRecording(_state.value.recording.title)
+        }
+    }
+
+    internal suspend fun hardwareTestCancelRecording(expectedId: String) {
+        check(BuildConfig.DEBUG)
+        withContext(Dispatchers.Main) {
+            val currentId = hardwareTestRecordingId()
+            check(currentId == null || currentId == expectedId) { "A different recording is active; preserving it" }
+            if (currentId != null) cancelRecording()
+        }
+        _state.first { !it.recording.needsService && !it.recording.hasPendingRecording }
     }
 
     private fun applySettingsOnPlaybackThread(settings: AppSettings) {
@@ -4240,7 +4267,9 @@ class NoteCastService : Service() {
         synchronized(activePlaybackNotesLock) {
             val index = channel * 128 + note
             activePlaybackNotes[index] = (activePlaybackNotes[index] + 1).coerceAtMost(MAX_TRACKED_NOTE_STACK)
-            playbackNoteOnsSinceQuiet[index] = (playbackNoteOnsSinceQuiet[index] + 1).coerceAtMost(MAX_TRACKED_NOTE_STACK)
+            // Keep a defensive release for the largest simultaneous stack, not every
+            // retrigger in the song. Cumulative history floods BLE/DIN cleanup queues.
+            peakPlaybackNoteStack[index] = maxOf(peakPlaybackNoteStack[index], activePlaybackNotes[index])
             touchedPlaybackNotes[index] = true
         }
     }
@@ -4259,7 +4288,7 @@ class NoteCastService : Service() {
             val offset = channel * 128
             for (note in 0..127) {
                 activePlaybackNotes[offset + note] = 0
-                playbackNoteOnsSinceQuiet[offset + note] = 0
+                peakPlaybackNoteStack[offset + note] = 0
                 touchedPlaybackNotes[offset + note] = false
             }
         }
@@ -4269,7 +4298,7 @@ class NoteCastService : Service() {
     private fun clearActivePlaybackNotes() {
         synchronized(activePlaybackNotesLock) {
             activePlaybackNotes.fill(0)
-            playbackNoteOnsSinceQuiet.fill(0)
+            peakPlaybackNoteStack.fill(0)
             touchedPlaybackNotes.fill(false)
         }
         clearSustainPedalState()
@@ -4279,7 +4308,7 @@ class NoteCastService : Service() {
         synchronized(activePlaybackNotesLock) {
             buildList {
                 activePlaybackNotes.forEachIndexed { index, count ->
-                    val quietCount = maxOf(count, playbackNoteOnsSinceQuiet[index])
+                    val quietCount = maxOf(count, peakPlaybackNoteStack[index])
                     if (quietCount > 0 || touchedPlaybackNotes[index]) {
                         add(
                             ActiveMidiNote(
@@ -4300,8 +4329,8 @@ class NoteCastService : Service() {
                 if (active.channel in 0..15 && active.note in 0..127) {
                     val index = active.channel * 128 + active.note
                     activePlaybackNotes[index] = (activePlaybackNotes[index] - active.count.coerceAtLeast(0)).coerceAtLeast(0)
-                    playbackNoteOnsSinceQuiet[index] = (playbackNoteOnsSinceQuiet[index] - active.count.coerceAtLeast(0)).coerceAtLeast(0)
-                    if (activePlaybackNotes[index] == 0 && playbackNoteOnsSinceQuiet[index] == 0) {
+                    peakPlaybackNoteStack[index] = (peakPlaybackNoteStack[index] - active.count.coerceAtLeast(0)).coerceAtLeast(0)
+                    if (activePlaybackNotes[index] == 0 && peakPlaybackNoteStack[index] == 0) {
                         touchedPlaybackNotes[index] = false
                     }
                 }

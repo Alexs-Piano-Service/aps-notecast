@@ -47,7 +47,8 @@ class HardwareTestProvider : ContentProvider() {
         val lastPlayback: LastPlaybackSnapshot,
         val directory: File,
         val items: MutableMap<String, MidiLibraryItem> = linkedMapOf(),
-        var bytes: Long = 0
+        var bytes: Long = 0,
+        var ownedRecordingId: String? = null
     )
 
     override fun onCreate(): Boolean {
@@ -136,7 +137,8 @@ class HardwareTestProvider : ContentProvider() {
     internal suspend fun execute(request: JSONObject, service: NoteCastService): JSONObject {
         val command = request.string("command")
         val keys = when (command) {
-            "begin", "end", "status", "pause", "resume", "stop", "panic", "devices" -> emptySet()
+            "begin", "end", "status", "pause", "resume", "stop", "panic", "devices",
+            "record-start", "record-snapshot", "record-cancel", "disconnect" -> emptySet()
             "connect" -> setOf("address")
             "settings" -> setOf("settings", "volumePercent")
             "load" -> setOf("name", "midiBase64")
@@ -150,7 +152,7 @@ class HardwareTestProvider : ContentProvider() {
         if (current != null && command != "begin") {
             // A second terminal may inspect a session without extending its owner's lease.
             if (command != "status" || request.has("token")) current.lease.authorize(request.string("token"))
-        } else if (command !in setOf("begin", "status", "devices", "connect")) {
+        } else if (command !in setOf("begin", "status", "devices", "connect", "disconnect")) {
             error("No active hardware test session; call begin first")
         }
         return when (command) {
@@ -184,6 +186,14 @@ class HardwareTestProvider : ContentProvider() {
                 withContext(Dispatchers.Main) {
                     service.hardwareTestRequireIdle()
                     service.connect(address)
+                }
+                status(service)
+            }
+            "disconnect" -> {
+                require(current == null) { "End the test session before disconnecting" }
+                withContext(Dispatchers.Main) {
+                    service.hardwareTestRequireIdle()
+                    service.disconnect()
                 }
                 status(service)
             }
@@ -240,6 +250,41 @@ class HardwareTestProvider : ContentProvider() {
             "trace" -> HardwareTestHooks.trace.page(
                 if (request.has("since")) request.long("since", 0..Long.MAX_VALUE) else 0,
                 if (request.has("limit")) request.int("limit", 1..500) else 500)
+            "record-start" -> {
+                val owner = requireNotNull(current)
+                withContext(Dispatchers.Main) {
+                    service.hardwareTestRequireIdle()
+                    require(service.state.value.connection.connected) { "Connect a MIDI input first" }
+                    service.hardwareTestApplySettings(service.hardwareTestSettings().copy(
+                        recordingCountdownSeconds = 0, autoTrimRecordingSilence = true,
+                        recordingTargetPlaylistId = null
+                    ))
+                    try {
+                        service.startRecording("Hardware test recording")
+                    } finally {
+                        owner.ownedRecordingId = service.hardwareTestRecordingId()
+                    }
+                    check(service.state.value.recording.isRecording) { "Recording could not start" }
+                }
+                status(service)
+            }
+            "record-snapshot" -> {
+                val ownedId = requireNotNull(requireNotNull(current).ownedRecordingId) { "No recording owned by this test session" }
+                val recording = requireNotNull(service.hardwareTestRecordingSnapshot(ownedId)) { "No MIDI input captured" }
+                require(recording.events.size <= 10_000 && recording.events.sumOf { it.data.size } <= 1_048_576) {
+                    "Recording evidence exceeds the test bridge limit"
+                }
+                JSONObject().put("events", JSONArray(recording.events.map {
+                    JSONObject().put("timeUs", it.timeUs).put("data", JSONArray(it.data.map { byte -> byte.toInt() and 255 }))
+                })).put("midiBase64", Base64.getEncoder().encodeToString(recording.midiBytes()))
+                    .put("durationUs", recording.durationUs)
+            }
+            "record-cancel" -> {
+                val ownedId = requireNotNull(requireNotNull(current).ownedRecordingId) { "No recording owned by this test session" }
+                service.hardwareTestCancelRecording(ownedId)
+                current.ownedRecordingId = null
+                status(service)
+            }
             "end" -> {
                 finishSession(service)
                 status(service)
@@ -284,6 +329,9 @@ class HardwareTestProvider : ContentProvider() {
             .put("volumePercent", state.volumePercent).put("error", state.playback.error ?: JSONObject.NULL)
             .put("sessionActive", session != null).put("traceNextSequence", nextSequence)
             .put("traceDropped", dropped).put("lastSessionError", lastSessionError ?: JSONObject.NULL)
+            .put("recording", JSONObject().put("active", state.recording.isRecording)
+                .put("pending", state.recording.hasPendingRecording).put("saving", state.recording.isSaving)
+                .put("eventCount", state.recording.eventCount).put("durationUs", state.recording.durationUs))
     }
 
     private suspend fun finishSession(service: NoteCastService) {
@@ -291,9 +339,14 @@ class HardwareTestProvider : ContentProvider() {
         // Restoration survives an interrupted ADB command; each stage remains bounded.
         withContext(NonCancellable) {
             var failure: Throwable? = null
+            current.ownedRecordingId?.let { ownedId ->
+                try {
+                    withTimeout(5_000) { service.hardwareTestCancelRecording(ownedId) }
+                } catch (error: Exception) { failure = error }
+            }
             try {
                 withTimeout(5_000) { withContext(Dispatchers.Main) { service.hardwareTestStop(); service.hardwareTestPanic() } }
-            } catch (error: Exception) { failure = error }
+            } catch (error: Exception) { if (failure == null) failure = error }
             try {
                 withTimeout(5_000) {
                     withContext(Dispatchers.Main) {

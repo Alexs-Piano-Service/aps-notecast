@@ -127,6 +127,34 @@ def compare_channel_messages(sent: list[dict], received: list[dict]) -> dict:
             "evidence": CAPTURE_EVIDENCE}
 
 
+def received_note_timing(sent: list[dict], received: list[dict]) -> dict:
+    """Relative note-on timing after exact comparison; never estimates one-way latency.
+
+    Cleanup bursts are deliberately excluded. General live/playlist transitions are
+    diagnostic; deterministic static cases also validate note-on/off times against
+    their independently specified fixtures in the runner.
+    """
+    compare_channel_messages(sent, received)
+    sent_notes = [record for record in sent if len(data := record["data"]) == 3
+                  and data[0] & 0xF0 == 0x90 and data[2] > 0 and data[1] != 18]
+    received_notes = [record for record in received if (data := record.get("data"))
+                      and len(data) == 3 and data[0] & 0xF0 == 0x90 and data[2] > 0 and data[1] != 18]
+    result = {"basis": "Note-on elapsed times relative to the first note on each unsynchronized clock; includes host buffering.",
+              "noteCount": len(sent_notes), "status": "insufficient_notes"}
+    if len(sent_notes) < 2:
+        return result
+    if any(not record.get("timestampNs") for record in sent_notes):
+        return {**result, "status": "missing_sender_timestamps"}
+    sender = [record["timestampNs"] for record in sent_notes]
+    receiver = [record["hostReadMonotonicNs"] for record in received_notes]
+    errors = [(observed - receiver[0] - scheduled + sender[0]) / 1_000_000
+              for scheduled, observed in zip(sender, receiver)]
+    absolute = sorted(abs(error) for error in errors)
+    return {**result, "status": "measured", "maxAbsoluteDeviationMs": max(absolute),
+            "p95AbsoluteDeviationMs": absolute[min(len(absolute) - 1, int((len(absolute) - 1) * 0.95))],
+            "lastNoteDeviationMs": errors[-1]}
+
+
 class AlsaCapture:
     def __init__(self, port: str):
         if not re.fullmatch(r"\d+:\d+", port):

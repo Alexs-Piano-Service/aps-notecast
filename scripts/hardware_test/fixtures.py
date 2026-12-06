@@ -95,5 +95,23 @@ INSTRUMENT = Fixture("instrument-override", 2400, (
     Note(600, 900, 4, 67, 40), Note(1500, 1800, 4, 69, 48)),
     ((0, (0xC3, 40)), (1200, (0xC3, 41))))
 
+# Below DIN MIDI bandwidth, but sustained across many BLE connection intervals.
+# Unique velocities/pitches expose dropped, reordered or duplicated messages.
+STRESS = Fixture("sustained-dense", 31000, tuple(
+    Note(1000 + index * 25, 1200 + index * 25, (1, 2, 4, 10)[index % 4],
+         36 + index % 48, 32 + index % 64) for index in range(1152)))
+
+EXPRESSIVE = Fixture("expressive-messages", 3200, (
+    Note(800, 2400, 4, 67, 48),), (
+    (0, (0xC3, 40)), (1000, (0xE3, 0, 0)), (1200, (0xE3, 127, 127)),
+    (1400, (0xE3, 0, 64)), (1600, (0xD3, 57)), (1800, (0xA3, 67, 83)),
+    (2000, cc(4, 11, 91)), (2200, cc(4, 1, 23))))
+
+# Stop while all voices remain held; exercises cleanup of genuine polyphony.
+CHORD = Fixture("polyphonic-held", 301000, tuple(
+    Note(600, 300000, channel, 48 + note, 40 + note)
+    for channel in range(1, 17) for note in range(8)))
+
 FIXTURES = {fixture.name: fixture for fixture in
-            (BASIC, SOURCE_PEDAL, PEDAL_LEVELS, FAN_IN, OVERLAP, LIVE, PAUSE, PLAYLIST_A, PLAYLIST_B, DENSE, INSTRUMENT)}
+            (BASIC, SOURCE_PEDAL, PEDAL_LEVELS, FAN_IN, OVERLAP, LIVE, PAUSE, PLAYLIST_A, PLAYLIST_B, DENSE, INSTRUMENT,
+             STRESS, EXPRESSIVE, CHORD)}

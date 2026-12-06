@@ -52,6 +52,7 @@ class AdbBridge:
         if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+", package):
             raise BridgeError("Invalid Android package name")
         self.adb = adb
+        self.package = package
         self.timeout = timeout
         self.uri = f"content://{package}.hardwaretest"
         self.token = None
@@ -73,7 +74,35 @@ class AdbBridge:
     def install(self, apk: str) -> None:
         self._process([self.adb, "-s", self.serial, "install", "-r", apk], timeout=120)
 
+    def screen_awake(self) -> bool:
+        state = self._process([self.adb, "-s", self.serial, "shell", "dumpsys", "power"])
+        match = re.search(r"\bmWakefulness=(Awake|Asleep|Dozing|Dreaming)\b", state)
+        if not match:
+            raise BridgeError("Could not determine the device's display state")
+        return match[1] in ("Awake", "Dreaming")
+
+    def set_screen_awake(self, awake: bool) -> None:
+        self._process([self.adb, "-s", self.serial, "shell", "input", "keyevent", "224" if awake else "223"])
+        if self.screen_awake() != awake:
+            raise BridgeError("The requested display state was not confirmed")
+
+    def foreground(self) -> None:
+        # A content-provider call is not a user interaction granting Android's
+        # foreground-service start exemption. Bring the UI forward for each start.
+        self._process([self.adb, "-s", self.serial, "shell", "input", "keyevent", "224"])
+        self._process([self.adb, "-s", self.serial, "shell", "wm", "dismiss-keyguard"])
+        policy = self._process([self.adb, "-s", self.serial, "shell", "dumpsys", "window", "policy"])
+        if re.search(r"\binputRestricted=true\b", policy):
+            raise BridgeError("Unlock the connected test device before starting playback or recording; Android's keyguard is still locked")
+        output = self._process([self.adb, "-s", self.serial, "shell", "am", "start", "-W",
+                                "--activity-single-top", "--activity-clear-top", "-n",
+                                self.package + "/com.alexanderpeppe.pianobeam.MainActivity"])
+        if "Error:" in output or "Exception" in output:
+            raise BridgeError("Could not bring the test app to foreground: " + output.strip()[:500])
+
     def command(self, command: str, **fields) -> dict:
+        if command in ("play", "record-start"):
+            self.foreground()
         request = {"command": command, **fields}
         if self.token:
             request["token"] = self.token
@@ -84,6 +113,7 @@ class AdbBridge:
         return decode_response(output)
 
     def begin(self) -> dict:
+        self.foreground()
         result = self.command("begin")
         self.token = result["token"]
         return result

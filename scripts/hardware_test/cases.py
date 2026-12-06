@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from .fixtures import BASIC, DENSE, FAN_IN, INSTRUMENT, OVERLAP, PEDAL_LEVELS, SOURCE_PEDAL, Fixture
+from .fixtures import BASIC, CHORD, DENSE, EXPRESSIVE, FAN_IN, INSTRUMENT, OVERLAP, PEDAL_LEVELS, SOURCE_PEDAL, STRESS, Fixture
 
 
 BASE_SETTINGS = {
@@ -12,9 +12,10 @@ BASE_SETTINGS = {
     "pedalOutputMode": "standard_controllers", "pedalValueMode": "binary",
     "foldChannel2IntoPianoChannel": True, "foldPedalsIntoPianoChannel": True,
     "acousticPianoInputChannel": 1, "mergeAllInstrumentsToPianoChannel": False,
+    "lockedInstrumentProgram": None,
     "velocityScalingEnabled": False, "minimumNoteVelocity": 32, "tempoPercent": 100,
     "transposeSemitones": 0, "excludeDrumChannelFromTranspose": True,
-    "channelControls": [], "songInstrumentOverrides": [], "songChannelAssignments": [],
+    "channelControls": [], "songChannelControls": [], "songInstrumentOverrides": [], "songChannelAssignments": [],
 }
 
 
@@ -40,6 +41,7 @@ class Case:
     messages: tuple[tuple[int, ...], ...] = ()
     programs: dict = field(default_factory=dict)
     assignments: dict = field(default_factory=dict)
+    song_controls: list | None = None
     coverage: tuple[str, ...] = ()
 
 
@@ -148,6 +150,36 @@ CASES = [
          {"repeatMode": "playlist"}, kind="repeat-playlist", coverage=("repeatMode:playlist",)),
     Case("playlist-shuffle", "Shuffled playback includes every playlist item exactly once",
          {"shufflePlaylistsByDefault": True}, kind="shuffle", coverage=("shufflePlaylistsByDefault",)),
+    Case("instrument-lock", "Locked Violin survives source program changes and preserves drums",
+         {"lockedInstrumentProgram": 40}, coverage=("lockedInstrumentProgram",)),
+    Case("instrument-lock-zero", "Program zero is a real piano lock and preserves channel 10",
+         {"lockedInstrumentProgram": 0}, notes((1, 1, 1, 10))),
+    Case("instrument-lock-override-route", "Lock wins over song program while explicit output assignment remains effective",
+         {"lockedInstrumentProgram": 127}, [(6, 67, 40), (6, 69, 48)], [], fixture=INSTRUMENT,
+         programs={4: 0}, assignments={4: 6}),
+    Case("instrument-lock-clear", "Clearing a lock restores both embedded programs on replay", kind="lock-clear"),
+    Case("song-mix-volume", "Saved source volume replaces the default mix for this song",
+         {"channelControls": [{"channel": 2, "volumePercent": 75}]},
+         notes(velocities=(40, 12, 56, 48)), song_controls=[{"channel": 2, "volumePercent": 25}],
+         coverage=("songChannelControls:volume",)),
+    Case("song-mix-mute", "A saved source mute suppresses notes but retains other sources",
+         expected_notes=notes((1, None, 4, 10)), song_controls=[{"channel": 2, "muted": True}],
+         coverage=("songChannelControls:mute",)),
+    Case("song-mix-solo", "A saved piano Solo retains its folded pedal-only accompaniment",
+         expected_notes=[(1, 60, 40)], song_controls=[{"channel": 1, "solo": True}],
+         coverage=("songChannelControls:solo",)),
+    Case("song-mix-isolation-reset", "A/B/A restores each mix; clearing mixes restores global defaults",
+         kind="song-mix", coverage=("songChannelControls:isolation", "songChannelControls:reset")),
+    Case("expressive-messages", "Pitch bend, poly/channel pressure, modulation and expression arrive unchanged",
+         expected_notes=[(4, 67, 48)], expected_pedals=[], fixture=EXPRESSIVE,
+         messages=((0xE3, 0, 0), (0xE3, 127, 127), (0xE3, 0, 64), (0xD3, 57),
+                   (0xA3, 67, 83), (0xB3, 11, 91), (0xB3, 1, 23))),
+    Case("sustained-dense", "1,152 overlapping notes over 30 seconds preserve every voice and timing",
+         expected_notes=[(1 if note.channel == 2 else note.channel, note.pitch, note.velocity) for note in STRESS.notes],
+         expected_pedals=[], fixture=STRESS, coverage=("sustained-transport",)),
+    Case("polyphonic-stop-cleanup", "Stop releases 128 simultaneous voices across all 16 source channels",
+         expected_notes=[(1 if note.channel == 2 else note.channel, note.pitch, note.velocity) for note in CHORD.notes],
+         expected_pedals=[], fixture=CHORD, kind="chord-stop"),
 ]
 
 CASE_BY_NAME = {case.name: case for case in CASES}

@@ -10,7 +10,7 @@ import json
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from hardware_test.capture import CaptureError, compare_channel_messages, normalize_message, parse_line
+from hardware_test.capture import CaptureError, compare_channel_messages, normalize_message, parse_line, received_note_timing
 from hardware_test.runner import run
 
 
@@ -54,6 +54,24 @@ class AlsaParserTest(unittest.TestCase):
 
 
 class ReceiveComparisonTest(unittest.TestCase):
+    def test_relative_note_timing_ignores_clock_offset_and_cleanup_bursts(self):
+        sent = [{"data": [0x90, 60, 40], "timestampNs": 1_000_000_000},
+                {"data": [0x90, 64, 40], "timestampNs": 1_500_000_000},
+                {"data": [0xB0, 123, 0], "timestampNs": 2_000_000_000}]
+        received = [parse_line("28:2 Note on 0, note 60, velocity 40", 99_000_000_000),
+                    parse_line("28:2 Note on 0, note 64, velocity 40", 99_500_000_000),
+                    parse_line("28:2 Control change 0, controller 123, value 0", 102_000_000_000)]
+        self.assertEqual(received_note_timing(sent, received)["maxAbsoluteDeviationMs"], 0)
+        received[1]["hostReadMonotonicNs"] += 300_000_000
+        self.assertEqual(received_note_timing(sent, received)["maxAbsoluteDeviationMs"], 300)
+
+    def test_insufficient_probes_are_not_a_timing_pass(self):
+        sent = [{"data": [0x80, 60, 0]}]
+        received = [parse_line("28:2 Note off 0, note 60")]
+        self.assertEqual(received_note_timing(sent, received)["status"], "insufficient_notes")
+        with self.assertRaises(CaptureError):
+            received_note_timing(sent, [])
+
     def test_equivalent_note_off_matches_original_data_is_preserved(self):
         received = [parse_line("28:2 Note on 0, note 60, velocity 40"),
                     parse_line("28:2 Note on 0, note 60, velocity 0"), parse_line("28:2 Active Sensing")]
@@ -103,7 +121,7 @@ class CaptureIntegrationTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             args = argparse.Namespace(adb="adb", serial=None, timeout=20, output=directory,
                                       package="com.example.test", install_apk=None, connect_address=None,
-                                      capture_port="28:2", capture_drain=1, case=["baseline"], repeat=1, cycles=3)
+                                      capture_port="28:2", capture_drain=1, case=["stop-repeated"], repeat=1, cycles=3)
             with patch("hardware_test.runner.AdbBridge", return_value=FakeBridge()), \
                     patch("hardware_test.runner.AlsaCapture", return_value=capture), \
                     patch("hardware_test.runner.execute_case", side_effect=execute), \
@@ -111,8 +129,8 @@ class CaptureIntegrationTest(unittest.TestCase):
                 self.assertEqual(run(args), 0)
             report = json.loads((Path(directory) / "report.json").read_text())
             self.assertEqual(report["cases"][0]["receipt"]["matchedChannelMessages"], 3)
-            self.assertTrue((Path(directory) / "baseline.received.json").exists())
-            self.assertTrue((Path(directory) / "baseline.alsa.log").exists())
+            self.assertTrue((Path(directory) / "stop-repeated.received.json").exists())
+            self.assertTrue((Path(directory) / "stop-repeated.alsa.log").exists())
             self.assertTrue((Path(directory) / "capture-session.alsa.log").exists())
             self.assertTrue(capture.closed)
 

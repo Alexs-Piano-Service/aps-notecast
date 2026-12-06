@@ -105,4 +105,30 @@ class HardwareTestSettingsTest {
             assertThrows(IllegalArgumentException::class.java) { patch(json) }
         }
     }
+
+    @Test fun fixtureMixesReplaceDefaultsAndClearWithoutChangingRealSongs() {
+        val original = AppSettings().withSongChannelControl("real-song", MidiChannelControl(2, muted = true))
+        val result = patch("""{"songChannelControls":[{"songId":"fixture","controls":[
+            {"channel":2,"solo":true,"volumePercent":25}]}]}""", original)
+        assertEquals(original.channelControlsForSong("real-song"), result.channelControlsForSong("real-song"))
+        assertEquals(MidiChannelControl(2, solo = true, volumePercent = 25), result.channelControlsForSong("fixture")[1])
+        assertEquals(MidiChannelControl(1), result.channelControlsForSong("fixture")[0])
+        assertEquals(result, HardwareTestSettings.patch(original,
+            JSONObject().put("songChannelControls", HardwareTestSettings.json(result)
+                .getJSONArray("songChannelControls").let { array ->
+                    org.json.JSONArray().put((0 until array.length()).map { array.getJSONObject(it) }
+                        .single { it.getString("songId") == "fixture" })
+                }), setOf("fixture")))
+        assertEquals(original, patch("""{"songChannelControls":[]}""", result))
+    }
+
+    @Test fun invalidSongMixesCannotTouchRealSongsOrSilentlyClampValues() {
+        for (json in listOf(
+            """{"songChannelControls":[{"songId":"real-song","controls":[]}]}""",
+            """{"songChannelControls":[{"songId":"fixture","controls":[{"channel":2,"volumePercent":101}]}]}""",
+            """{"songChannelControls":[{"songId":"fixture","controls":[{"channel":2},{"channel":2}]}]}""",
+            """{"songChannelControls":[{"songId":"fixture","controls":[],"unexpected":true}]}""")) {
+            assertThrows(IllegalArgumentException::class.java) { patch(json) }
+        }
+    }
 }

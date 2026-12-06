@@ -18,6 +18,7 @@ All notable changes to APS NoteCast are documented here.
 
 ### Fixed
 
+- Playback cleanup now releases the peak overlapping voices for each pitch instead of accumulating every repeated note in the song, preventing large redundant MIDI bursts after long passages.
 - Invalid or incomplete library backups now fail without replacing the catalog or deleting existing MIDI files. Restore validates file content and playlist structure while retaining support for older backups and intentionally empty libraries.
 - Backup export now reports a failure when a library MIDI file is missing instead of producing an incomplete backup.
 - Corrected translations for selecting and deselecting visible files, switching adapters, seeking, piano test scales, and MIDI channel labels.

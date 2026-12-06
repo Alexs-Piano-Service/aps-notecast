@@ -1,4 +1,4 @@
-"""On-demand runner. Only the explicit `run` subcommand changes app state or plays MIDI."""
+"""On-demand hardware MIDI playback and recording runner."""
 from __future__ import annotations
 
 import argparse
@@ -14,12 +14,12 @@ import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 
 from .cases import BASE_SETTINGS, CASES, CASE_BY_NAME, Case
-from .capture import AlsaCapture, CAPTURE_EVIDENCE, CaptureError, compare_channel_messages
+from .capture import AlsaCapture, CAPTURE_EVIDENCE, CaptureError, compare_channel_messages, received_note_timing
 from .checks import (assert_contains, assert_effective_controller, assert_held_note_preserved,
                      assert_note_timing, assert_notes, assert_panic, assert_program_override_stable,
                      assert_pedal_hold, assert_pedal_release_timing, assert_pedals, assert_quiet, assert_trace,
                      assert_positive_pedal_timing, note_ons, positive_pedals, require)
-from .fixtures import PAUSE, PLAYLIST_A, PLAYLIST_B, Fixture
+from .fixtures import INSTRUMENT, PAUSE, PLAYLIST_A, PLAYLIST_B, Fixture
 from .protocol import AdbBridge, BridgeError
 
 EVIDENCE = "Android MIDI send completion and bytes only; physical Disklavier receipt and acoustic response are unverified."
@@ -37,6 +37,7 @@ class Session:
         self.last_dropped = 0
         self.capture, self.capture_drain = capture, capture_drain
         self.capture_mark = None
+        self.screen_off = False
 
     def command(self, command_name: str, **fields) -> dict:
         self.commands.append({"hostMonotonic": time.monotonic(), "command": command_name,
@@ -115,9 +116,11 @@ class Session:
         self.command("play", itemIds=ids, playlist=playlist)
         self.wait(lambda state: state["mode"] == "Playing" or
                   (state["mode"] == "Idle" and len(note_ons(self.records)) > before), "playback start or completed short phrase")
+        if self.screen_off:
+            self.bridge.set_screen_awake(False)
 
-    def finish(self) -> None:
-        self.wait(lambda state: state["mode"] == "Idle", "normal playback completion")
+    def finish(self, timeout: float | None = None) -> None:
+        self.wait(lambda state: state["mode"] == "Idle", "normal playback completion", timeout=timeout)
         self.drain()
 
 
@@ -144,9 +147,11 @@ def run_static(session: Session, case: Case) -> None:
         settings["songChannelAssignments"] = [{"songId": item_id, "outputChannels": case.assignments}]
     if case.programs:
         settings["songInstrumentOverrides"] = [{"songId": item_id, "channelPrograms": case.programs}]
+    if case.song_controls is not None:
+        settings["songChannelControls"] = [{"songId": item_id, "controls": case.song_controls}]
     session.settings(settings, case.volume)
     session.play([item_id])
-    session.finish()
+    session.finish(timeout=max(session.timeout, case.fixture.duration_ms / 1000 * 100 / case.settings.get("tempoPercent", 100) + 5))
     assert_notes(session.records, case.expected_notes)
     assert_note_timing(session.records, expected_timing(case), case.settings.get("tempoPercent", 100))
     if case.expected_pedals is not None:
@@ -184,7 +189,13 @@ def run_static(session: Session, case: Case) -> None:
                     if len(record["data"]) == 2 and record["data"][0] & 0xF0 == 0xC0]
         require(bool(programs) and all(data == [0xC0, 0] for data in programs),
                 f"Merge mode leaked a conflicting source program: {programs}")
-    if case.programs:
+    if case.settings.get("lockedInstrumentProgram") is not None:
+        locked = case.settings["lockedInstrumentProgram"]
+        for channel in {note[0] for note in case.expected_notes} - {10}:
+            assert_program_override_stable(session.records, channel, locked)
+        if any(note[0] == 10 for note in case.expected_notes):
+            assert_program_override_stable(session.records, 10, 0)
+    elif case.programs:
         for source, program in case.programs.items():
             destination = 1 if program == 0 else source
             actual = [record["data"][1] for record in session.records
@@ -351,6 +362,46 @@ def run_sweep(session: Session) -> None:
         assert_note_timing(session.records[start:], [(channel, 60, 500, 750)])
 
 
+def run_lock_clear(session: Session) -> None:
+    item_id = session.fixture(INSTRUMENT)
+    session.settings({"lockedInstrumentProgram": 73})
+    session.play([item_id])
+    session.finish()
+    assert_notes(session.records, [(4, 67, 40), (4, 69, 48)])
+    assert_program_override_stable(session.records, 4, 73)
+    start = len(session.records)
+    session.settings({"lockedInstrumentProgram": None})
+    session.play([item_id])
+    session.finish()
+    replay = session.records[start:]
+    assert_notes(replay, [(4, 67, 40), (4, 69, 48)])
+    program = None
+    programs_at_notes = []
+    for record in replay:
+        data = record["data"]
+        if data[0] == 0xC3:
+            program = data[1]
+        if len(data) == 3 and data[0] == 0x93 and data[2] > 0:
+            programs_at_notes.append(program)
+    require(programs_at_notes == [40, 41], f"Unlock failed to restore embedded programs: {programs_at_notes}")
+
+
+def run_song_mix(session: Session) -> None:
+    first, second = session.fixture(PLAYLIST_A), session.fixture(PLAYLIST_B)
+    session.settings({"channelControls": [{"channel": 1, "volumePercent": 50}],
+                      "songChannelControls": [
+                          {"songId": first, "controls": [{"channel": 1, "volumePercent": 25}]},
+                          {"songId": second, "controls": [{"channel": 1, "volumePercent": 75}]}]})
+    session.play([first, second, first], playlist=True)
+    session.finish()
+    assert_notes(session.records, [(1, 60, 10), (1, 64, 30), (1, 60, 10)])
+    start = len(session.records)
+    session.settings({"songChannelControls": []})
+    session.play([first, second], playlist=True)
+    session.finish()
+    assert_notes(session.records[start:], [(1, 60, 20), (1, 64, 20)])
+
+
 def execute_case(session: Session, case: Case) -> None:
     session.start_case()
     if case.kind in ("static", "tempo", "roll", "fan-in"):
@@ -359,6 +410,18 @@ def execute_case(session: Session, case: Case) -> None:
         run_playlist(session, case)
     elif case.kind == "sweep":
         run_sweep(session)
+    elif case.kind == "lock-clear":
+        run_lock_clear(session)
+    elif case.kind == "song-mix":
+        run_song_mix(session)
+    elif case.kind == "chord-stop":
+        session.play([session.fixture(case.fixture)])
+        session.wait(lambda state: len(note_ons(session.records)) == len(case.expected_notes), "all chord voices")
+        start = len(session.records)
+        session.command("stop")
+        session.wait(lambda state: state["mode"] == "Idle", "stop with held chord")
+        assert_notes(session.records, case.expected_notes)
+        assert_panic(session.records[start:])
     else:
         run_live(session, case)
     assert_trace(session.records)
@@ -373,7 +436,7 @@ def write_reports(output: Path, report: dict) -> None:
                        tests=str(len(report["cases"])), failures=str(failures),
                        errors=str(bool(report.get("sessionError")) + len(report.get("cleanupErrors", []))))
     properties = ET.SubElement(suite, "properties")
-    ET.SubElement(properties, "property", name="evidence", value=EVIDENCE)
+    ET.SubElement(properties, "property", name="evidence", value=report.get("evidence", EVIDENCE))
     for result in report["cases"]:
         element = ET.SubElement(suite, "testcase", classname="notecast.hardware",
                                 name=result["name"], time=f"{result['durationSeconds']:.3f}")
@@ -424,12 +487,14 @@ def run(args) -> int:
     output = Path(args.output or f"build/hardware-test/{timestamp}").resolve()
     output.mkdir(parents=True, exist_ok=True)
     selected = [CASE_BY_NAME[name] for name in args.case] if args.case else CASES
-    report = {"startedUtc": datetime.now(timezone.utc).isoformat(), "evidence": EVIDENCE,
+    evidence_kind = CAPTURE_EVIDENCE if args.capture_port else EVIDENCE
+    report = {"startedUtc": datetime.now(timezone.utc).isoformat(), "evidence": evidence_kind,
               "source": git_identity(), "serial": args.serial, "cases": [], "cleanupErrors": [],
               "cycles": args.cycles, "repeat": args.repeat, "selectedCases": [case.name for case in selected]}
     session = None
     capture = None
     begun = False
+    restore_screen = None
     exit_code = 1
     try:
         bridge = AdbBridge(args.adb, args.serial, args.timeout, package=args.package)
@@ -448,11 +513,15 @@ def run(args) -> int:
             capture.start()
             report["capture"] = {"port": args.capture_port, "drainSeconds": args.capture_drain,
                                  "evidence": CAPTURE_EVIDENCE}
+        if getattr(args, "screen_off", False):
+            restore_screen = bridge.screen_awake()
+            report["screenOff"] = True
         begin = bridge.begin()
         begun = True
         session = Session(bridge, args.timeout, args.cycles, capture, args.capture_drain)
+        session.screen_off = getattr(args, "screen_off", False)
         report["session"] = {key: value for key, value in begin.items() if key != "token"}
-        print(f"Running {len(selected) * args.repeat} cases on {bridge.serial}. {EVIDENCE}", flush=True)
+        print(f"Running {len(selected) * args.repeat} cases on {bridge.serial}. {evidence_kind}", flush=True)
         for iteration in range(1, args.repeat + 1):
             for case in selected:
                 label = case.name if args.repeat == 1 else f"{case.name}-{iteration}"
@@ -487,6 +556,13 @@ def run(args) -> int:
                             capture.wait_quiet(args.capture_drain)
                             received = capture.snapshot(session.capture_mark)
                             result["receipt"] = compare_channel_messages(session.records, received)
+                            result["receipt"]["noteTiming"] = received_note_timing(session.records, received)
+                            if case.kind in ("static", "tempo", "roll", "fan-in"):
+                                observed = [{"data": record["data"], "timestampNs": record["hostReadMonotonicNs"]}
+                                            for record in received if record.get("data") is not None]
+                                assert_note_timing(observed, expected_timing(case),
+                                                   case.settings.get("tempoPercent", 100))
+                                result["receipt"]["fixtureNoteTiming"] = "passed" if case.expected_notes else "no_notes_expected"
                         except Exception as error:
                             result.update(outcome="failed", error=f"{result.get('error') or ''} Receipt: {error}".strip())
                             received = capture.snapshot(session.capture_mark)
@@ -495,7 +571,7 @@ def run(args) -> int:
                         (output / result["receivedFile"]).write_text(json.dumps(received, indent=2) + "\n")
                         (output / result["rawCaptureFile"]).write_text("\n".join(record["raw"] for record in received) + "\n")
                     result["durationSeconds"] = time.monotonic() - started
-                    evidence = {**result, "evidence": EVIDENCE, "records": session.records,
+                    evidence = {**result, "evidence": evidence_kind, "records": session.records,
                                 "commands": session.commands, "statuses": session.statuses,
                                 "settings": {**BASE_SETTINGS, **case.settings}, "masterVolume": case.volume}
                     (output / result["traceFile"]).write_text(json.dumps(evidence, indent=2) + "\n")
@@ -521,6 +597,12 @@ def run(args) -> int:
         if capture:
             capture.close()
             (output / "capture-session.alsa.log").write_text("\n".join(record["raw"] for record in capture.snapshot()) + "\n")
+        if restore_screen is not None:
+            try:
+                bridge.set_screen_awake(restore_screen)
+            except Exception as error:
+                report["cleanupErrors"].append(str(error))
+                exit_code = 1
         report["finishedUtc"] = datetime.now(timezone.utc).isoformat()
         write_reports(output, report)
         print(f"Reports: {output}", flush=True)
@@ -542,11 +624,14 @@ def cycle_count(value: str) -> int:
 
 
 def parser() -> argparse.ArgumentParser:
+    from .recording import RECORD_FIXTURES
     root = argparse.ArgumentParser(description="On-demand NoteCast/Disklavier tests. `run` plays MIDI on the connected device.")
     commands = root.add_subparsers(dest="command", required=True)
     commands.add_parser("list", help="list test cases without accessing ADB")
     descriptions = {"status": "read debug-app connection status", "devices": "list MIDI devices known to the app",
-                    "connect": "connect to a known MIDI device without screen taps", "run": "play test MIDI and validate Android output"}
+                    "connect": "connect to a known MIDI device without screen taps", "disconnect": "disconnect the idle test app",
+                    "run": "play test MIDI and validate Android output",
+                    "record": "send computer MIDI and validate Android recording and SMF export"}
     for name, description in descriptions.items():
         command = commands.add_parser(name, help=description)
         command.add_argument("--adb", default="adb", help="ADB executable (default: adb)")
@@ -556,7 +641,13 @@ def parser() -> argparse.ArgumentParser:
         command.add_argument("--timeout", type=float, default=20, help="ADB and scenario wait timeout in seconds (default: 20)")
         if name == "connect":
             command.add_argument("address", help="exact address returned by `devices`")
+        if name == "record":
+            command.add_argument("--send-port", required=True, help="ALSA output client:port wired to the Bluetooth adapter MIDI input")
+            command.add_argument("--case", choices=list(RECORD_FIXTURES), action="append", help="input fixture; repeatable, default: all")
+            command.add_argument("--output", help="report directory")
+            command.add_argument("--repeat", type=positive_int, default=1)
         if name == "run":
+            command.add_argument("--screen-off", action="store_true", help="test playback with the screen asleep; restore its initial wake state afterward")
             command.add_argument("--case", choices=list(CASE_BY_NAME), action="append", help="run only this case; repeatable")
             command.add_argument("--output", help="report directory (default: build/hardware-test/UTC-timestamp)")
             command.add_argument("--install-apk", help="explicitly install this debug APK with adb install -r before testing")
@@ -580,7 +671,7 @@ def main(argv=None) -> int:
         parser().error("--timeout must be positive")
     if args.command == "run" and not 0.1 <= args.capture_drain <= 5:
         parser().error("--capture-drain must be between 0.1 and 5 seconds")
-    if args.command in ("status", "devices", "connect"):
+    if args.command in ("status", "devices", "connect", "disconnect"):
         try:
             bridge = AdbBridge(args.adb, args.serial, args.timeout, package=args.package)
             result = connect_device(bridge, args.address, args.timeout) if args.command == "connect" else bridge.command(args.command)
@@ -593,4 +684,7 @@ def main(argv=None) -> int:
     def terminate(_signum, _frame):
         raise KeyboardInterrupt("termination signal")
     signal.signal(signal.SIGTERM, terminate)
+    if args.command == "record":
+        from .recording import run_record
+        return run_record(args)
     return run(args)

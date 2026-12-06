@@ -49,6 +49,44 @@ def envelope(result=None, error=None):
 
 
 class ProtocolTest(unittest.TestCase):
+    def test_playback_and_recording_start_from_foreground_without_recreating_top_activity(self):
+        for command in ("play", "record-start"):
+            with patch("hardware_test.protocol.subprocess.run") as process:
+                process.side_effect = [subprocess.CompletedProcess([], 0, "A\tdevice\n", ""),
+                                       subprocess.CompletedProcess([], 0, "", ""),
+                                       subprocess.CompletedProcess([], 0, "", ""),
+                                       subprocess.CompletedProcess([], 0, "inputRestricted=false", ""),
+                                       subprocess.CompletedProcess([], 0, "Status: ok", ""),
+                                       subprocess.CompletedProcess([], 0, envelope({}), "")]
+                AdbBridge().command(command)
+                calls = [call.args[0] for call in process.call_args_list]
+                self.assertEqual(calls[1][-2:], ["keyevent", "224"])
+                self.assertEqual(calls[2][-2:], ["wm", "dismiss-keyguard"])
+                self.assertIn("--activity-single-top", calls[4])
+                self.assertIn("--activity-clear-top", calls[4])
+                self.assertIn("content", calls[5])
+
+    def test_failed_activity_start_does_not_issue_playback(self):
+        with patch("hardware_test.protocol.subprocess.run") as process:
+            process.side_effect = [subprocess.CompletedProcess([], 0, "A\tdevice\n", ""),
+                                   subprocess.CompletedProcess([], 0, "", ""),
+                                   subprocess.CompletedProcess([], 0, "", ""),
+                                   subprocess.CompletedProcess([], 0, "inputRestricted=false", ""),
+                                   subprocess.CompletedProcess([], 0, "Error: Activity not found", "")]
+            with self.assertRaisesRegex(BridgeError, "foreground"):
+                AdbBridge().command("play")
+            self.assertEqual(process.call_count, 5)
+
+    def test_authentication_lock_stops_before_starting_activity_or_midi(self):
+        with patch("hardware_test.protocol.subprocess.run") as process:
+            process.side_effect = [subprocess.CompletedProcess([], 0, "A\tdevice\n", ""),
+                                   subprocess.CompletedProcess([], 0, "", ""),
+                                   subprocess.CompletedProcess([], 0, "", ""),
+                                   subprocess.CompletedProcess([], 0, "inputRestricted=true", "")]
+            with self.assertRaisesRegex(BridgeError, "Unlock the connected test device"):
+                AdbBridge().command("play")
+            self.assertEqual(process.call_count, 4)
+
     def test_selects_only_ready_device(self):
         output = "List of devices attached\nA\tunauthorized\nB\tdevice product:test\n"
         self.assertEqual(choose_serial(output, None), "B")

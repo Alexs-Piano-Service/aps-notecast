@@ -2,7 +2,7 @@
 
 ## 0.1.16 release review
 
-Reviewed on 2026-12-04. The release candidate remains **0.1.16 / version code 19**. The published [0.1.15 APK](https://github.com/Alexs-Piano-Service/aps-notecast/releases/tag/v0.1.15) was downloaded and its manifest verified as 0.1.15/code 18. Its SHA-256 is `a47d4039cefed215cb6a4fdecd054f3cf374a5b9b512f43ff26fbb202350005b`; its signing-certificate SHA-256 is `cd69f430592c6025fad5662746b91b96bd5f684d599750fa950ea2d385cc3346`.
+Source/release review on 2026-12-04; live MIDI testing on 2026-12-05 (America/New_York). The release candidate remains **0.1.16 / version code 19**. The published [0.1.15 APK](https://github.com/Alexs-Piano-Service/aps-notecast/releases/tag/v0.1.15) was downloaded and its manifest verified as 0.1.15/code 18. Its SHA-256 is `a47d4039cefed215cb6a4fdecd054f3cf374a5b9b512f43ff26fbb202350005b`; its signing-certificate SHA-256 is `cd69f430592c6025fad5662746b91b96bd5f684d599750fa950ea2d385cc3346`.
 
 The existing `v0.1.15` GitHub tag points to commit `bab6b655ca1b5f2aff76dce1fb5fae36d1a14249`, whose [Gradle configuration](https://github.com/Alexs-Piano-Service/aps-notecast/blob/v0.1.15/app/build.gradle.kts) declares 0.1.13/code 16. The uploaded APK and tagged source therefore disagree on version. For 0.1.16, create the tag from the exact reviewed commit used to build the APK and AAB. The existing tag has not been changed. F-Droid metadata still stops at 0.1.2/code 3 and needs a verified source tag before an F-Droid release; store-console release state was not inspected.
 
@@ -14,10 +14,11 @@ Repeatable checks:
 python3 scripts/check-translations.py
 python3 -m unittest discover -s scripts/hardware_test/tests
 ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug \
-  :app:testHardwareTestUnitTest :app:assembleRelease :app:bundleRelease :app:lintRelease
+  :app:assembleHardwareTest :app:testHardwareTestUnitTest :app:lintHardwareTest \
+  :app:assembleRelease :app:bundleRelease :app:lintRelease
 ```
 
-Final result: all 265 unit tests passed in each of the debug and hardware-test variants, all 57 Python harness tests passed, and debug APK plus optimized release APK/AAB builds succeeded. Debug and release lint reported no errors; 444 debug / 446 release warnings remain, mostly existing ellipsis typography, plural candidates, icons, style suggestions, and dependency update notices. These warnings were not suppressed or treated as proof of a device-level pass.
+Automated result: all 273 unit tests passed in each of the debug and hardware-test variants, all 71 Python harness tests passed, and debug/hardware-test APK plus optimized release APK/AAB builds succeeded. Debug, hardware-test, and release lint reported no errors; 444 debug / 444 hardware-test / 446 release warnings remain, mostly existing ellipsis typography, plural candidates, icons, style suggestions, and dependency update notices. These warnings were not suppressed or treated as proof of a device-level pass.
 
 Locally signed candidate artifacts were built at `app/build/outputs/apk/release/aps-notecast-release-signed.apk` and `app/build/outputs/bundle/release/aps-notecast-release-signed.aab`. APK manifest inspection confirmed 0.1.16/code 19, and both artifact certificates match the published 0.1.15 certificate above. APK v2/v3 verification and AAB signature verification passed. Checksums are in the generated `build/release-review/0.1.16-SHA256SUMS`. These candidates include the working-tree changes; rebuild after committing the reviewed source before creating a release tag.
 
@@ -25,13 +26,38 @@ Translation coverage is 651/651 strings for each of Spanish, French, German, Ita
 
 The signing scripts were also exercised against real unsigned APK/AAB files in a disposable staging directory with a no-op Gradle wrapper and disposable JKS keys. Both signed and verified with unexported shell assignments, spaces/punctuation in passwords, matching or separate key passwords, and rejected incorrect passwords. No fixture keys are distributed.
 
-Before distribution, complete these device checks; no ADB device was connected during this review:
+Before distribution, complete these remaining release checks:
 
 1. Install the signed candidate over 0.1.15 on a test device and verify the existing library, playlists, linked-file permissions, song mixes, title preference, and pending recordings survive. Compare the candidate signing certificate with the fingerprint above.
 2. On the optimized release, exercise import/export/restore, folder artwork, linked-file repair, per-song mixes, title-source changes, background notification controls, and recording recovery. Use a disposable library when deliberately testing bad backups; confirm the restore error preserves its songs and playlists.
 3. Switch app language and check long selection buttons, mixer labels, the About screen, and notifications in portrait/landscape with a larger font size. Get fluent-speaker review for release-critical text.
-4. Complete the BLE/USB connection, Stop/panic, seek, pedal, and recording checks below on actual hardware. Automated hardware-test unit tests do not send MIDI to an instrument.
+4. The live BLE/USB transport checks are recorded below. Observe actual piano key/pedal and acoustic behavior separately, and complete power-loss/radio-loss recovery checks. These were not established by computer MIDI capture.
 5. Confirm version-code availability in the intended store, date the changelog, commit the reviewed changes, rebuild/sign from that commit, and create the matching tag and release assets. Publishing and tagging are separate from this preparation.
+
+## Live MIDI test run — 2026-12-05
+
+The attached Pixel 6 Pro (Android 17) used the separate `com.alexanderpeppe.notecast.hardware` installation. The adapter advertised itself as **WIDI Core**. Both directions were verified through the computer's **U4MIDI WC MIDI 3** port, ALSA `28:2`: Android → BLE → adapter → computer for playback, and computer → adapter → BLE → Android for recording. The normal app installation and library were left unchanged.
+
+The suite now contains 54 playback scenarios and four recording fixtures. Playback checks compare actual receiver message count, order, channels, and values against Android's send trace; static cases also check source note-on/off timing within 200 ms relative to the first note. Zero-velocity note-on and zero-velocity note-off are normalized as equivalent. Recording checks compare source events with captured events and independently parse the exported SMF, including timing within one 480-PPQ tick. Timing results describe relative spacing, including host buffering, rather than one-way Bluetooth latency.
+
+Two failures found during testing were corrected:
+
+- After 35 passes in the first run, Android rejected playback starts made by an ADB provider call while the app was in the background. The host now wakes and foregrounds the existing activity before starting playback or recording. The original failures remain in `build/hardware-test/2026-12-05-baseline-suite/`.
+- The 1,152-note stress fixture delivered all source note events, but cleanup generated thousands of redundant note-offs because it counted cumulative note-ons even after their releases. The receiver captured 3,463 of 5,456 channel messages, with the first mismatch after the musical passage. Cleanup now keeps each pitch's peak overlapping voice count. Two unit regressions failed before the fix and passed afterward. The same live stress case then delivered **3,248/3,248** channel messages; stopping a 128-voice chord delivered **1,072/1,072**, and subsequent baseline playback delivered **876/876**. Failure evidence is in `2026-12-05-extended-suite/`; focused passing evidence is in `2026-12-05-cleanup-fix/`.
+
+The recording bridge also protects takes by recording identity: stale test commands cannot read or cancel a replacement user take. Unit tests cover active/pending recording refusal, failed starts, replacement-take preservation, and restoration after failure. Test helpers and the ContentProvider are absent from the optimized release.
+
+The complete playback run passed **54/54 scenarios**, matching **65,664 received channel messages** over approximately 25 minutes with no cleanup errors. All 35 static source-timing checks passed the 200 ms tolerance. Maximum observed relative note-on deviation between the Android schedule and host observation was 44.881 ms; this includes buffering and is not one-way latency. Coverage includes all 16 output channels, mute/solo and routing, pedals, tempo/transpose, overlapping notes, pause/Stop/seek, live controls, playlist modes, instrument locks, song-mix isolation/reset, expressive MIDI, sustained traffic, and the 128-voice Stop regression.
+
+Generated evidence is under `build/hardware-test/2026-12-05-final-suite/`, with an independent capture recheck in `build/hardware-test/2026-12-05-verified.json`. The exact tested APK is archived beside the full-run report and identified in `device.json`. The subsequent test build adds only the recording-generation guard; recording, reconnect, and screen-off checks use that build and retain its fingerprint separately. Both builds contain the same production playback fix.
+
+Final recording passed **4/4 fixtures** and **2,366 messages**, including all 16 input channels and the 1,152-note dense fixture. Raw capture and exported SMF checks passed; maximum relative event timing deviation was **21.376 ms**. No active/pending recording or cleanup error remained. Evidence: `build/hardware-test/2026-12-05-final-recording/`.
+
+Manual disconnect/reconnect passed **3/3 cycles**, each reconnecting the exact adapter and passing independently captured baseline playback (**2,628 messages** total). Manual disconnect remained disconnected during a three-second observation before each explicit reconnect. Volume 88 and inactive playback/recording state were restored each time. Evidence: `build/hardware-test/2026-12-05-final-reconnect/`.
+
+The first screen-off run delivered its complete dense fixture, but the next two starts were rejected while the lock screen prevented the app from reaching the foreground. The host now requests normal keyguard dismissal, checks whether authentication is still needed, and fails before starting playback or recording if the phone remains locked. A host regression covers that guard. Initial results remain in `build/hardware-test/2026-12-05-screen-off/` (one pass, two denied starts). After the keyguard guard was added, `build/hardware-test/2026-12-05-screen-off-final/` contains one pass and one explicit unlock-required failure; the third iteration was not run. In total, **two full screen-off stress runs passed**, each matching **3,248 messages**, with every musical note and cleanup message received. Unattended restarts on this authentication-locked phone remain unavailable; unlock between single runs.
+
+The final device check confirmed WIDI connected, playback idle, volume restored to 88, no active session or recording, no pending take, no temporary fixture files, and no recording-recovery file. The consolidated result is `build/hardware-test/2026-12-05-summary.json`. Reports retain raw traces, received MIDI, and JSON/JUnit outcomes. This is transport evidence for the attached phone and adapter, not an observation of piano key, pedal, or acoustic response.
 
 ## Folder playlists, album artwork, and instrument lock
 

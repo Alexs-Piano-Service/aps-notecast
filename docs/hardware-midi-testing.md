@@ -82,7 +82,38 @@ python3 scripts/test-disklavier.py run --serial SERIAL --case solo-rerouted-pian
 
 Other useful focused cases include `baseline`, `pedal-binary-threshold`,
 `pedal-continuous`, `pedal-fan-in`, `pause-resume-repeated`,
-`live-channel-assignment`, and `stop-repeated`.
+`live-channel-assignment`, and `stop-repeated`. Instrument-lock cases exercise
+program 0, program 127, precedence over song overrides, and clearing a lock.
+Song-mix cases check volume, mute, solo, A/B/A isolation, and falling back to the
+global mix after clearing saved song mixes. `expressive-messages` checks pitch
+bend, channel/polyphonic pressure, expression, and modulation. `sustained-dense`
+sends 1,152 notes (2,304 note-on/off messages) over a 31-second fixture.
+`polyphonic-stop-cleanup` holds 128 voices across all 16 source channels, then
+checks that Stop releases them and every cleanup message reaches the receiver.
+
+For foreground-service coverage, use `--screen-off`; the runner confirms the
+display is asleep after playback starts and restores its initial wake state
+afterward. Each new playback/recording start wakes the display and brings the
+test app forward, because an ADB content-provider call alone does not grant
+Android permission to start a foreground service from the background. The
+runner dismisses an ordinary screen lock using Android's normal keyguard command;
+if authentication is required, unlock the phone before continuing. It does not
+enter credentials or disable the device lock. The activity is reused so session
+settings remain intact. For example:
+
+```bash
+python3 scripts/test-disklavier.py run --serial SERIAL --case sustained-dense --capture-port 28:2 --screen-off
+```
+
+On phones that require authentication after sleeping, run this once per manual
+unlock. Unattended `--repeat` cannot unlock such a phone for the next playback
+start; the runner reports that condition and cleans up the session.
+
+The idle test app can also be disconnected explicitly with
+`python3 scripts/test-disklavier.py disconnect --serial SERIAL`, then reconnected
+with `connect`. Disconnect is rejected during a test session or an active/pending
+recording. This exercises an app-requested disconnect; it does not simulate radio
+loss or removing an adapter's power.
 
 Use `--repeat` to rerun selected cases and `--cycles` (1–3) to control the
 pause/resume and repeated-stop loops within each short fixture. For longer
@@ -187,12 +218,53 @@ Capture adds these artifacts to the report directory:
 - `capture-session.alsa.log` contains the full session's monitor output.
 - Each case's `receipt` result records the number of matching channel messages.
 
+Static cases also check received note-on/off timing against the source fixture,
+with a 200 ms tolerance relative to the first note. `receipt.noteTiming` reports
+relative note-on deviation between Android scheduling and host observation;
+cleanup bursts are excluded from this diagnostic. Fewer than two notes are
+reported as insufficient for that measurement. These checks detect large timing
+errors; they are not a measurement of one-way Bluetooth latency.
+
 The comparison covers MIDI channel messages. It excludes SysEx, system/realtime
 events, and ALSA subscription metadata, so it does not establish that those
 messages were forwarded. Host read timestamps include process and buffering
 delays and cannot measure wire latency or the piano's response. A passing capture
 establishes delivery to the selected computer input; physical key and pedal
 behavior still needs observation on the instrument.
+
+## Test computer-to-Android recording
+
+Connect the computer's MIDI output to the Bluetooth adapter's MIDI input. This
+is a separate direction from the playback capture route: a MIDI Thru output alone
+does not establish an input path. Use `aplaymidi -l` to identify the sending ALSA
+port; it may differ from the capture port.
+
+```bash
+python3 scripts/test-disklavier.py record --serial SERIAL --send-port 28:2
+```
+
+This explicit command starts a temporary recording in the isolated test app,
+sends source files through `aplaymidi`, reads the captured events and exported SMF,
+and cancels the take. It restores session settings without adding songs to the
+library. Existing active or pending recordings prevent a session from starting;
+the bridge can cancel only the recording generation started by its session. A
+replacement take started through the UI is preserved and causes stale test
+commands to fail.
+
+The default four fixtures cover notes/programs and four pedal controllers,
+expressive MIDI messages, all 16 input channels, and sustained dense input.
+Select a fixture with repeatable `--case` (see `record --help`) or use `--repeat`.
+Assertions check exact channel-message order and bytes, the first event's trimmed
+timestamp, monotonic timestamps, relative event timing within 200 ms, and the
+exported MIDI file's bytes and timing within one 480-PPQ tick. The independent SMF
+reader checks file framing, tempo, running status, and end-of-track. SysEx and
+system/realtime input are outside these fixtures' coverage.
+
+The report directory includes source `.source.mid` files, captured event `.json`
+files, exported `.recorded.mid` files, and JSON/JUnit summaries. Missing input,
+sender errors, malformed exports, timing failures, and cleanup failures return a
+nonzero exit status. The session watchdog also cancels a session-owned recording
+if host control is lost while the Android process remains alive.
 
 ## Verify the receiving instrument
 
@@ -230,9 +302,12 @@ modes, pause/resume, seek, cleanup, and playlist advance, repeat, and shuffle.
 `list` is the current case inventory; running selected cases establishes only
 their listed coverage.
 
-The suite does not establish UI behavior, catalog import or persistence, library
-search performance, recording correctness, pairing and adapter discovery,
-background/battery behavior, or physical disconnect/reconnect behavior. Continue
+Playback `run` does not test recording; `record` covers input capture and SMF
+export, but not the recording save UI or library persistence. Neither command
+establishes UI behavior, catalog import or persistence, library search performance,
+pairing and adapter discovery, extended battery/Doze behavior, or physical
+disconnect/reconnect behavior. `--screen-off` checks ongoing playback with the
+display asleep, and `disconnect` exercises an app-requested disconnect. Continue
 the corresponding procedures in [TESTING.md](../TESTING.md) and
 [recording recovery checks](recording-recovery-testing.md). Receiver-specific
 program support, non-piano channels, half-pedal interpretation, and roll-note pedal
